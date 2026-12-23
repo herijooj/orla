@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 322 128" width="322" height="128" role="img" aria-labelledby="title">
+  <title id="title">Orla</title>
+  <rect width="322" height="128" rx="30" fill="#211a1b"/>
+  <g fill="none" stroke="#fff2dd" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M64 23a41 41 0 1 1-41 41"/>
+    <path stroke="#ff824c" d="M23 40V23h17"/>
+    <path d="M133 104V48m0 28q0-29 29-29M188 23v65q0 16 15 16"/>
+    <circle cx="255" cy="76" r="29"/>
+    <path d="M284 48v56"/>
+  </g>
+</svg>

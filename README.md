@@ -1,6 +1,10 @@
-# Orla
+# <img src="docs/brand/wordmark.svg" width="210" alt="Orla">
 
 **My take on a touch-first Linux desktop.** Built with Sway and Quickshell, originally for a Surface tablet.
+
+[![Orla on a Surface: five workspaces and a floating dock over an amber-lit computer room](docs/screenshots/desktop.webp)](docs/GALLERY.md)
+
+[Try it](#try-it) · [Install](#install-with-home-manager) · [Make it yours](#make-it-yours) · [Screenshots & gestures](docs/GALLERY.md)
 
 I want the whole screen when I'm reading a paper. When I open a notebook beside it, I want the two apps to share the screen without making me arrange them first. And when I need a keyboard, a pointer or a different workspace, I want those controls one touch away.
 
@@ -15,24 +19,32 @@ Orla is the setup I use. Take it as it is, change a button, or use the source as
 - Tap the keyboard to show or hide it manually. Hold to switch automatic opening on or off. Hold the touchpad button for editing keys.
 - Expand one window temporarily, then restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
 
+| Applications | Control center |
+| --- | --- |
+| [![Application drawer with folders and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![Control center with brightness and audio controls](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
+
+These are screenshots of my daily setup. The [gallery](docs/GALLERY.md) explains which controls come from my hardware and shows how tap and hold work.
+
 ## Try it
 
 Early development. The reference system is NixOS on x86-64 with Sway, systemd user services, PipeWire, NetworkManager and BlueZ. This is a **shell for an existing Sway session**, not a distribution or a replacement compositor. Other compositors and architectures haven't been tested.
 
-From a checkout, in Sway with `SWAYSOCK` and `WAYLAND_DISPLAY` set:
+In a running Sway session with `SWAYSOCK` and `WAYLAND_DISPLAY` set, use Nix with flakes enabled:
 
 ```sh
-nix run .
+nix run github:herijooj/orla
 ```
+
+Or clone the source and run `nix run .` from the checkout. Press Ctrl+C in the launching terminal to stop the foreground shell.
 
 Stop any other copy of Orla first. The foreground launcher doesn't start services, change your Sway configuration or install fonts. Use JetBrainsMono Nerd Font and MoreWaita for the intended appearance. The keyboard controls expect a running Stevia instance on the session bus. The Nix modules below provide a fuller setup.
 
 ## Install with Home Manager
 
-Add Orla to your flake inputs (replace the path with your checkout). For a reproducible setup pin a Git revision rather than relying on a machine-local path.
+Add Orla to your flake inputs and commit the resulting `flake.lock` to pin a revision:
 
 ```nix
-inputs.orla.url = "path:/absolute/path/to/orla";
+inputs.orla.url = "github:herijooj/orla";
 ```
 
 In your Home Manager module, with `inputs` in scope:
@@ -48,6 +60,8 @@ In your Home Manager module, with `inputs` in scope:
   };
 }
 ```
+
+See [the complete Home Manager example](examples/home-manager/flake.nix) for how to pass the input into a module. After switching your configuration, sign out and back into Sway, then check `systemctl --user status orla.service`.
 
 The user service follows `sway-session.target`. If you manage Sway with Home Manager, enable `wayland.windowManager.sway.systemd.enable`. Otherwise set `programs.orla.target` to your graphical session target and ensure your user manager imports the Wayland and Sway environment. Disable Sway's stock bar if you want the entire screen back. Orla doesn't replace your bindings or input layouts.
 
@@ -86,4 +100,4 @@ See [design notes](docs/DESIGN.md), [the roadmap](docs/ROADMAP.md) and [the code
 
 ## License
 
-Orla's original code and documentation are licensed under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`), without warranty. See [COPYING](COPYING). External software, fonts and icons retain their own licenses.
+Orla's original code, artwork and documentation are licensed under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`), without warranty. See [COPYING](COPYING). External software, fonts, icons, trademarks and the wallpaper depicted in screenshots retain their respective rights. The photographs and third-party artwork shown in the gallery are not distributed as theme assets.

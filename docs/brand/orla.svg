@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">Orla — the upper-left corner of an open O</title>
+  <rect width="128" height="128" rx="30" fill="#211a1b"/>
+  <g fill="none" stroke-width="14" stroke-linecap="round">
+    <path stroke="#fff2dd" d="M64 23a41 41 0 1 1-41 41"/>
+    <path stroke="#ff824c" stroke-linejoin="round" d="M23 40V23h17"/>
+  </g>
+</svg>
