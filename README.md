@@ -19,7 +19,8 @@ Orla is the setup I use. Take it as it is, change a button, or use the source as
 - Tap a dock icon to launch, focus or cycle windows. Hold and release for another window where supported. Hold and drag sideways to reorder pinned apps, or upward to pin or unpin.
 - Open the drawer to search, arrange apps and create folders. Apps already in the dock don't take another slot in the drawer.
 - Tap the keyboard to show or hide it manually. Hold to switch automatic opening on or off. Hold the touchpad button for editing keys.
-- Expand one window temporarily, then restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
+- Tap the power profile to cycle through power saver (leaf), balanced (gauge) and performance (rocket, if supported).
+- Tap Expand to zoom into one window or restore the split. Hold that same button to arrange windows. Sway still owns tiling, keyboard shortcuts and window placement.
 
 | Applications | Earlier control center |
 | --- | --- |
@@ -82,7 +83,7 @@ Start with `~/.config/orla/settings.json`. Only override what you care about:
 }
 ```
 
-`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `rotation`, `caffeine`, `theme`, `dnd`, `night`. Controls that need an optional command are skipped when it is absent. The center group moves to a second row when space runs out.
+`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `profile`, `rotation`, `caffeine`, `theme`, `dnd`. Tap the half-filled circle to switch themes. If your host provides `night`, hold that button to toggle night light; a crescent indicates it is on. Add `night` explicitly to the list if you prefer a separate button. Controls that need an optional command are skipped when it is absent. The center group moves to a second row when space runs out.
 
 Restart Orla after editing settings. `orla profile` prints the base profile **before** these overrides. Commands are argument arrays, not shell strings, and programs must be available to the session. Treat settings and QML as executable code. Never put secrets in Nix settings or share an unreviewed profile.
 

@@ -2,10 +2,21 @@ import QtQuick
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Networking
+import Quickshell.Services.UPower
 import Quickshell.Bluetooth
 
 Item {
     id: state
+    readonly property string profileName: PowerProfiles.profile === PowerProfile.PowerSaver ? "Power saver"
+        : PowerProfiles.profile === PowerProfile.Performance ? "Performance" : "Balanced"
+    readonly property string profileIcon: PowerProfiles.profile === PowerProfile.PowerSaver ? "󰌪"
+        : PowerProfiles.profile === PowerProfile.Performance ? "󱓞" : "󰾅"
+    function cycleProfile() {
+        if (PowerProfiles.profile === PowerProfile.PowerSaver) PowerProfiles.profile = PowerProfile.Balanced
+        else if (PowerProfiles.profile === PowerProfile.Balanced && PowerProfiles.hasPerformanceProfile)
+            PowerProfiles.profile = PowerProfile.Performance
+        else PowerProfiles.profile = PowerProfile.PowerSaver
+    }
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var audio: sink?.audio ?? null
     PwObjectTracker { objects: state.sink ? [state.sink] : [] }

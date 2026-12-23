@@ -18,7 +18,7 @@ Item {
     width: parent.width; height: 48
     readonly property int unit: Math.min(56, Math.floor(width / 14))
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
-    readonly property int controlsWidth: (lanEnabled ? 9 : 8) * unit
+    readonly property int controlsWidth: (lanEnabled ? 8 : 7) * unit
     property bool keyboardDisabled: false
     Process {
         id: keyboardMode
@@ -86,15 +86,14 @@ Item {
         onActivated: panel.run("toggleKeyboard", [], true)
         onHeld: if (!keyboardMode.running) keyboardMode.exec(panel.settings.commands.keyboardMode.concat(["toggle"]))
     }
-    Button { label: "󰕰"; page: "Windows"; size: 23; accessibleLabel: "Arrange windows" }
     Button {
         label: panel.isFullscreen ? "󰊔" : "󰊓"
         size: 23
-        selected: panel.isFullscreen
-        enabled: panel.hasWindow
-        muted: !enabled
-        accessibleLabel: panel.isFullscreen ? "Restore layout" : "Expand focused window"
-        onActivated: panel.toggleExpand()
+        selected: panel.isFullscreen || panel.menu === "Windows"
+        muted: !panel.hasWindow
+        accessibleLabel: (panel.isFullscreen ? "Restore layout" : "Expand focused window") + "; hold to arrange windows"
+        onActivated: if (panel.hasWindow) panel.toggleExpand()
+        onHeld: panel.toggle("Windows")
     }
     Button {
         page: "Settings"

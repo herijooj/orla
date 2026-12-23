@@ -14,14 +14,6 @@ Column {
         if (seconds > 0) return percent + " · " + time + (UPower.onBattery ? " left" : " to full")
         return percent + (UPower.onBattery ? " · On battery" : " · Plugged in")
     }
-    readonly property string profileName: PowerProfiles.profile === PowerProfile.PowerSaver ? "Power saver"
-        : PowerProfiles.profile === PowerProfile.Performance ? "Performance" : "Balanced"
-    function cycleProfile() {
-        if (PowerProfiles.profile === PowerProfile.PowerSaver) PowerProfiles.profile = PowerProfile.Balanced
-        else if (PowerProfiles.profile === PowerProfile.Balanced && PowerProfiles.hasPerformanceProfile)
-            PowerProfiles.profile = PowerProfile.Performance
-        else PowerProfiles.profile = PowerProfile.PowerSaver
-    }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Process {
         id: reader
@@ -50,8 +42,8 @@ Column {
         width: parent.width; height: 72
         ControlTile {
             height: parent.height
-            icon: "󰓅"; title: controls.profileName; status: "↻"
-            onActivated: controls.cycleProfile()
+            icon: panel.hardware.profileIcon; title: panel.hardware.profileName; status: "↻"
+            onActivated: panel.hardware.cycleProfile()
         }
         ControlTile {
             height: parent.height

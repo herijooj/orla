@@ -3,22 +3,26 @@ import QtQuick
 Row {
     id: row
     readonly property var hw: panel.hardware
-    readonly property var names: ["brightness", "volume", "wifi", "bluetooth", "rotation", "caffeine", "theme", "dnd", "night"]
-    readonly property var controls: (panel.settings.bar?.center ?? names)
+    readonly property var names: ["brightness", "volume", "wifi", "bluetooth", "profile", "rotation", "caffeine", "theme", "dnd", "night"]
+    readonly property var defaults: names.filter(name => name !== "night" || !panel.has("theme"))
+    readonly property var controls: (panel.settings.bar?.center ?? defaults)
         .filter((name, i, list) => list.indexOf(name) === i && names.includes(name)
-            && (names.indexOf(name) < 4 || panel.has(name)))
+            && (["brightness", "volume", "wifi", "bluetooth", "profile"].includes(name) || panel.has(name)))
     readonly property int units: controls.length + Number(controls.includes("volume")) + Number(controls.includes("brightness"))
     readonly property int unit: Math.max(48, Math.min(56, Math.floor(panel.width / Math.max(1, units))))
+    readonly property bool combinedTheme: panel.has("night") && !controls.includes("night")
     readonly property var icons: ({
-        wifi: hw.wifiIcon,
+        wifi: hw.wifiIcon, profile: hw.profileIcon,
         bluetooth: hw.connected ? "󰂱" : hw.adapter?.enabled ? "󰂯" : "󰂲",
-        rotation: hw.flags.includes("rotation") ? "󰑾" : "↻",
-        caffeine: "󰅶", theme: "󰔎", dnd: "󰂛", night: "󰖔"
+        rotation: hw.flags.includes("rotation") ? "󰑸" : "󰑵",
+        caffeine: "󰅶", theme: "󱎖", dnd: "󰂛", night: "󰖔"
     })
     readonly property var labels: ({
         wifi: hw.network ? "Wi-Fi, " + Math.round(hw.network.signalStrength * 100) + "%" : "Wi-Fi",
-        bluetooth: "Bluetooth; hold to toggle", rotation: "Rotation lock", caffeine: "Keep awake",
-        theme: "Switch theme", dnd: "Do not disturb", night: "Night light"
+        profile: hw.profileName + "; tap to cycle power profile",
+        bluetooth: "Bluetooth; hold to toggle", rotation: hw.flags.includes("rotation") ? "Unlock rotation" : "Lock rotation", caffeine: "Keep awake",
+        theme: combinedTheme ? "Switch theme; hold to " + (hw.flags.includes("night") ? "disable" : "enable") + " night light" : "Switch theme",
+        dnd: "Do not disturb", night: "Night light"
     })
     Repeater {
         model: row.controls
@@ -35,13 +39,22 @@ Row {
             Component {
                 id: toggle
                 Key {
+                    id: key
                     readonly property string action: slot.modelData
+                    Text {
+                        visible: key.action === "theme" && row.combinedTheme && row.hw.flags.includes("night")
+                        anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 4 }
+                        text: "󰖔"
+                        font.family: panel.settings.mono; font.pixelSize: 14
+                        color: key.inverted ? panel.paletteData.bg : panel.paletteData.fg
+                    }
                     label: row.icons[action]; size: 22
                     accessibleLabel: row.labels[action]
                     muted: (action === "wifi" && !row.hw.network) || (action === "bluetooth" && !row.hw.adapter?.enabled)
                     selected: action === "bluetooth" ? row.hw.connected : action === "theme" ? panel.lightTheme : row.hw.flags.includes(action)
                     onActivated: {
-                        if (action === "wifi" || action === "bluetooth") {
+                        if (action === "profile") row.hw.cycleProfile()
+                        else if (action === "wifi" || action === "bluetooth") {
                             const bt = action === "bluetooth"
                             if (panel.menu === "ConnectionsPanel" && panel.bluetoothTab === bt) panel.menu = ""
                             else { panel.bluetoothTab = bt; panel.menu = "ConnectionsPanel" }
@@ -50,6 +63,7 @@ Row {
                     onHeld: {
                         if (action === "bluetooth" && row.hw.adapter) row.hw.adapter.enabled = !row.hw.adapter.enabled
                         else if (action === "wifi") panel.run("wifi")
+                        else if (action === "theme" && row.combinedTheme) row.hw.toggle("night")
                     }
                 }
             }

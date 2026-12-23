@@ -20,13 +20,14 @@ Item {
             ["Hold volume", "Mute or unmute"],
             ["Hold brightness", "Toggle automatic brightness on supported devices"],
             ["Wi-Fi / Bluetooth", "Tap for devices. Hold Wi-Fi for settings or Bluetooth to toggle."],
+            ["Theme", "Tap to switch light and dark. Hold for night light when combined; a crescent means it’s on."],
             ["Tap clock / battery", "Open system tools and power settings"],
             ["Tap volume percentage", "Choose audio output"],
-            ["Tap power profile", "Cycle through available profiles"],
+            ["Tap power profile", "Leaf: saver · gauge: balanced · rocket: performance if supported"],
             ["Reorder dock", "Hold a pinned icon and drag it onto another pinned icon"],
             ["Reveal controls", "Touch the top-left corner"],
             ["Hide controls", "Tap outside or wait for auto-hide. Empty desktops keep controls visible."],
-            ["Expand / restore", "Tap the corners icon beside the battery to expand or restore the focused window"],
+            ["Tap / hold expand", "Expand or restore the focused window / arrange windows"],
             ["Clock → ⏻ → Log out", "End the Sway session"]
         ]
         delegate: Row {
