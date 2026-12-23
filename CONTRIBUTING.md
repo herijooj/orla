@@ -1,0 +1,20 @@
+# Hacking on Orla
+
+Small, personal experiments are welcome. You don't have to turn every preference into an upstream option. If you're sharing a change, describe the workflow it improves and what happens with touch, a keyboard and a pointer.
+
+## Where to start
+
+| Change | Files |
+| --- | --- |
+| Move or replace a button | `shell/Bar.qml`, `shell/Key.qml` |
+| Change what appears on hold | `shell/Dock.qml`, `shell/Guide.qml` |
+| Change folders or search | `shell/Apps.qml` |
+| Adjust reveal, input regions or window tracking | `shell/shell.qml` |
+| Add a control-center action | `shell/Settings.qml`, `nix/defaults.nix` |
+| Change packaging or services | `nix/package.nix`, `nix/home-manager.nix`, `nix/nixos.nix` |
+
+The reference shell runs unchanged QML against a JSON profile. Nix supplies the profile and helper executables; no Nix evaluator runs in the UI. Keep device-specific integration on the host. Optional LAN Mouse, removable storage, network and power controls appear only when their command hooks are supplied. For a new optional action use `visible: panel.has("myAction")` and `onActivated: panel.run("myAction")`. Add its argument array under `commands.myAction` in the host profile. Keep long-running applications outside the shell's service cgroup.
+
+Use `make test` before trying changes on your desktop. The smoke test creates its own Sway socket, runtime directory, session bus and disposable home. It does not test physical touch, device permissions, power actions or real sensor input. For visual changes, check both orientations and long labels. Use synthetic data for screenshots. Keep personal paths, app histories, network names, tokens and generated profiles out of Git.
+
+Contributions are under GPL-3.0-or-later. Identify any borrowed code and its license. External packages referenced by Nix are not part of the source distribution.

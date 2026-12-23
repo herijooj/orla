@@ -1,0 +1,98 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.I3
+import Quickshell.Services.UPower
+
+Row {
+    id: strip
+    readonly property int unit: Math.min(56, Math.floor(width / 14))
+    readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
+    readonly property int controlsWidth: (lanEnabled ? 9 : 8) * unit
+    property bool keyboardDisabled: false
+    Process {
+        id: keyboardMode
+        command: panel.settings.commands.keyboardMode
+        running: true
+        stdout: StdioCollector { onStreamFinished: strip.keyboardDisabled = text.trim() === "disabled" }
+    }
+    property bool lanOn: false
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+    Process {
+        id: lmStatus
+        command: panel.settings.commands.lanmouseStatus ?? []
+        running: strip.lanEnabled
+        stdout: StdioCollector { onStreamFinished: strip.lanOn = text.trim() === "on" }
+    }
+    Timer { id: lmRefresh; interval: 800; onTriggered: lmStatus.running = true }
+    Timer { interval: 15000; running: strip.lanEnabled; repeat: true; onTriggered: lmStatus.running = true }
+    component Button: Key {
+        width: strip.unit
+        height: strip.height
+        property string page: ""
+        selected: page !== "" && panel.menu === page
+        onActivated: if (page) panel.toggle(page)
+    }
+    Button { label: "󰍉"; page: "Overview"; size: 22; accessibleLabel: "Open windows" }
+    ListView {
+        id: spaces
+        width: Math.min(count * strip.unit, strip.width - strip.controlsWidth)
+        height: strip.height
+        orientation: ListView.Horizontal
+        clip: true
+        model: 5
+        currentIndex: (I3.focusedWorkspace?.num ?? 1) - 1
+        delegate: Key {
+            required property int index
+            width: strip.unit
+            height: strip.height
+            label: String(index + 1)
+            selected: spaces.currentIndex === index
+            muted: !I3.workspaces.values.some(ws => ws.num === index + 1)
+            onActivated: panel.run("workspace", ["switch", label])
+            onHeld: panel.run("workspace", ["move", label])
+        }
+    }
+    Item { width: Math.max(0, strip.width - spaces.width - strip.controlsWidth); height: 1 }
+    Button {
+        label: "󰟸"; page: "Touchpad"; size: 22
+        selected: panel.menu === "Touchpad" || panel.menu === "Keys"
+        accessibleLabel: "Touchpad; hold for editing keys"
+        onHeld: panel.toggle("Keys")
+    }
+    Button {
+        label: "󰍹"; size: 22
+        visible: strip.lanEnabled
+        selected: strip.lanOn
+        accessibleLabel: "LAN Mouse: tap to toggle, hold to switch sides"
+        onActivated: { panel.run("lanmouseToggle"); lmRefresh.restart() }
+        onHeld: panel.run("lanmouseCycle")
+    }
+    Button {
+        label: strip.keyboardDisabled ? "󰌐" : "󰌌"; size: 24
+        selected: panel.oskVisible
+        accessibleLabel: (panel.oskVisible ? "Hide" : "Show") + " keyboard; hold to "
+            + (strip.keyboardDisabled ? "enable" : "disable") + " automatic opening"
+        onActivated: panel.run("toggleKeyboard", [], true)
+        onHeld: if (!keyboardMode.running) keyboardMode.exec(panel.settings.commands.keyboardMode.concat(["toggle"]))
+    }
+    Button { label: "󰕰"; page: "Windows"; size: 23; accessibleLabel: "Arrange windows" }
+    Button {
+        label: panel.isFullscreen ? "󰊔" : "󰊓"
+        size: 23
+        selected: panel.isFullscreen
+        enabled: panel.hasWindow
+        muted: !enabled
+        accessibleLabel: panel.isFullscreen ? "Restore layout" : "Expand focused window"
+        onActivated: panel.toggleExpand()
+    }
+    Button {
+        page: "Settings"
+        selected: panel.controlPage
+        width: strip.unit * 3
+        readonly property var battery: UPower.displayDevice
+        size: strip.unit < 48 ? 12 : 14
+        label: (battery?.isPresent ? (UPower.onBattery ? "󰁾 " : "󰂄 ") + Math.round(battery.percentage * 100) + "%  " : "")
+            + Qt.formatTime(clock.date, "HH:mm")
+    }
+}

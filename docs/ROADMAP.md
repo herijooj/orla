@@ -1,0 +1,32 @@
+# Orla roadmap
+
+Keep automatic tiling, five workspaces, one top-left reveal corner and direct access to frequent commands. Test changes in a headless Sway session before trying them on real hardware. These milestones describe the reference setup, not requirements for downstream configurations.
+
+## 1. Shell checkpoint
+
+- [x] Auto-hiding top bar, dock and adaptive drawer; keep keyboard controls accessible.
+- [x] Test dock long press, reorder and pin/unpin with a running window.
+- [x] Check dock geometry at 1536 × 1024 and 1024 × 1536, and open the portrait drawer.
+- [x] Check matching against installed Flatpak desktop IDs using test Wayland clients.
+- [ ] Verify actual Moonfin, SpeedyNote and Scribble window IDs and icons during normal use. Exported IDs may differ from runtime IDs.
+
+## 2. Expand and restore
+
+- [x] Verify that expanding and restoring one half of a 50/50 split preserves geometry.
+- [x] Restore before launching from the dock/drawer or cycling to another dock window. Verified a third Alacritty window opens focused in a three-way split. Explicit workspace switches bypass this logic.
+- [ ] Test nested splits, group fullscreen, closing an expanded window and application-driven fullscreen. Do not assume the compositor exposes who requested fullscreen.
+
+## 3. Visual overview
+
+- [ ] Share a Sway tree model between shell and overview. Represent each workspace, including empty ones, with proportional window rectangles, icons, titles and focus.
+- [ ] Tap to switch or focus. Drag between workspaces with drop feedback. Target closes by container ID.
+
+## 4. Arrange mode
+
+- [ ] Overlay the current layout; select a window without sending touches through it.
+- [ ] Resize dividers, swap windows and move to edges or workspaces. Test nested splits and floating/tabbed layouts before retiring the existing panel.
+
+## 5. Drawer and polish
+
+- [ ] Evaluate horizontal pages, folder popovers, drag-to-pin and clearer drop targets.
+- [ ] Recheck touch targets, keyboard space, both orientations, idle CPU and memory. Update Guide.qml with every gesture change.

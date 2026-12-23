@@ -1,0 +1,11 @@
+/result
+/result-*
+/.direnv/
+/.env
+/.envrc.local
+/settings.json
+/shell/settings.json
+/tablet-favorites.json
+__pycache__/
+*.qmlc
+*.log
