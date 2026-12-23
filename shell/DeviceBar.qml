@@ -9,7 +9,9 @@ Row {
         .filter((name, i, list) => list.indexOf(name) === i && names.includes(name)
             && (["brightness", "volume", "wifi", "bluetooth", "profile"].includes(name) || panel.has(name)))
     readonly property int units: controls.length + Number(controls.includes("volume")) + Number(controls.includes("brightness"))
-    readonly property int unit: Math.max(48, Math.min(56, Math.floor(panel.width / Math.max(1, units))))
+    // Writable: the toolbar binds this to its shared unit so strip and
+    // device tiles shrink together and stay on one row when narrow.
+    property int unit: Math.max(48, Math.min(56, Math.floor(panel.width / Math.max(1, units))))
     readonly property bool combinedTheme: panel.has("night") && !controls.includes("night")
     readonly property var icons: ({
         wifi: hw.wifiIcon, profile: hw.profileIcon,

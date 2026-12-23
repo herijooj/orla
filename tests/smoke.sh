@@ -31,7 +31,7 @@ for width in 1536 1024; do
   for page in apps overview settings levels; do
     ipc "$page"; sleep .4
     state=$(ipc probe); echo "$state"
-    jq -e --argjson width "$width" --arg page "$page" '.[0]==$width and .[1]==1750 and .[2]=="#101010" and (.[3]|ascii_downcase)==$page and .[4]*2+.[5]==$width and .[6]>0 and .[7]==(if $width==1536 then 48 else 96 end)' <<<"$state" >/dev/null
+    jq -e --argjson width "$width" --arg page "$page" '.[0]==$width and .[1]==1750 and .[2]=="#101010" and (.[3]|ascii_downcase)==$page and .[4]*2+.[5]==$width and .[6]>0 and .[7]==48' <<<"$state" >/dev/null
     ipc dismiss
   done
 done

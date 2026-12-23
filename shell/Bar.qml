@@ -10,15 +10,20 @@ Item {
     implicitHeight: stacked ? 96 : 48
     DeviceBar {
         id: devices
+        unit: strip.unit
         x: Math.round(toolbar.stacked ? (toolbar.width - width) / 2 : gap.x + (gap.width - width) / 2)
         y: toolbar.stacked ? 48 : 0
     }
     Row {
     id: strip
     width: parent.width; height: 48
-    readonly property int unit: Math.min(56, Math.floor(width / 14))
+    // One unit for the whole row: overview + 5 workspaces + device tiles +
+    // right controls. Shrinking it keeps a single 48px row on narrow
+    // outputs; the two-row stack only remains below 40px units.
+    readonly property int unit: Math.max(40, Math.min(56, Math.floor(width / (6 + devices.units + controlUnits))))
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
-    readonly property int controlsWidth: (lanEnabled ? 8 : 7) * unit
+    readonly property int controlUnits: lanEnabled ? 8 : 7
+    readonly property int controlsWidth: controlUnits * unit
     property bool keyboardDisabled: false
     Process {
         id: keyboardMode
