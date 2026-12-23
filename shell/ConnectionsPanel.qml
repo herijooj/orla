@@ -2,7 +2,7 @@ import QtQuick
 
 Item {
     id: connections
-    property bool bluetooth: false
+    readonly property bool bluetooth: panel.bluetoothTab
     readonly property bool enteringPassword: content.item?.enteringPassword ?? false
 
     Row {
@@ -12,13 +12,13 @@ Item {
             width: tabs.width / 2
             label: "󰖩  Wi-Fi"
             selected: !connections.bluetooth
-            onActivated: connections.bluetooth = false
+            onActivated: panel.bluetoothTab = false
         }
         Key {
             width: tabs.width / 2
             label: "󰂯  Bluetooth"
             selected: connections.bluetooth
-            onActivated: connections.bluetooth = true
+            onActivated: panel.bluetoothTab = true
         }
     }
     Loader {

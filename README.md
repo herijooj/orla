@@ -13,17 +13,19 @@ Orla is the setup I use. Take it as it is, change a button, or use the source as
 ## How it works
 
 - Touch the **upper-left corner**. The bar and dock appear over your work. Tap outside to dismiss. On an empty workspace they stay visible.
+- Drag brightness or volume sideways, use a mouse wheel, or tap for sliders. Hold volume to mute. Hold brightness for automatic adjustment on supported hardware.
+- Tap Wi-Fi or Bluetooth to open the corresponding device list. Hold Wi-Fi for advanced settings or Bluetooth to toggle the adapter. The battery and clock open system tools and power controls.
 - Tap a number to change workspaces. Hold it to send the focused window there and follow it.
 - Tap a dock icon to launch, focus or cycle windows. Hold and release for another window where supported. Hold and drag sideways to reorder pinned apps, or upward to pin or unpin.
 - Open the drawer to search, arrange apps and create folders. Apps already in the dock don't take another slot in the drawer.
 - Tap the keyboard to show or hide it manually. Hold to switch automatic opening on or off. Hold the touchpad button for editing keys.
 - Expand one window temporarily, then restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
 
-| Applications | Control center |
+| Applications | Earlier control center |
 | --- | --- |
 | [![Application drawer with folders and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![Control center with brightness and audio controls](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
 
-These are screenshots of my daily setup. The [gallery](docs/GALLERY.md) explains which controls come from my hardware and shows how tap and hold work.
+These screenshots show the earlier control center on my daily setup. Its frequent actions now live directly in the toolbar. The [gallery](docs/GALLERY.md) explains which controls come from my hardware and shows how tap and hold work.
 
 ## Try it
 
@@ -37,7 +39,7 @@ nix run github:herijooj/orla
 
 Or clone the source and run `nix run .` from the checkout. Press Ctrl+C in the launching terminal to stop the foreground shell.
 
-Stop any other copy of Orla first. The foreground launcher doesn't start services, change your Sway configuration or install fonts. Use JetBrainsMono Nerd Font and MoreWaita for the intended appearance. The keyboard controls expect a running Stevia instance on the session bus. The Nix modules below provide a fuller setup.
+Stop any other copy of Orla first. The foreground launcher doesn't start services or change your Sway configuration. It loads JetBrainsMono Nerd Font for the shell without installing it globally. The keyboard controls expect a running Stevia instance on the session bus. The Nix modules below provide a fuller setup.
 
 ## Install with Home Manager
 
@@ -74,10 +76,13 @@ Start with `~/.config/orla/settings.json`. Only override what you care about:
 ```json
 {
   "revealMs": 8000,
+  "bar": { "center": ["volume", "brightness", "wifi", "bluetooth", "theme"] },
   "colors": { "dark": { "bg": "#161921", "focused": "#92d6ff" } },
   "commands": { "drives": ["thunar"], "terminalRun": ["foot", "-e"] }
 }
 ```
+
+`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `rotation`, `caffeine`, `theme`, `dnd`, `night`. Controls that need an optional command are skipped when it is absent. The center group moves to a second row when space runs out.
 
 Restart Orla after editing settings. `orla profile` prints the base profile **before** these overrides. Commands are argument arrays, not shell strings, and programs must be available to the session. Treat settings and QML as executable code. Never put secrets in Nix settings or share an unreviewed profile.
 

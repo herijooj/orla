@@ -4,8 +4,18 @@ import Quickshell.Io
 import Quickshell.I3
 import Quickshell.Services.UPower
 
-Row {
+Item {
+    id: toolbar
+    readonly property bool stacked: devices.units * devices.unit > gap.width
+    implicitHeight: stacked ? 96 : 48
+    DeviceBar {
+        id: devices
+        x: Math.round(toolbar.stacked ? (toolbar.width - width) / 2 : gap.x + (gap.width - width) / 2)
+        y: toolbar.stacked ? 48 : 0
+    }
+    Row {
     id: strip
+    width: parent.width; height: 48
     readonly property int unit: Math.min(56, Math.floor(width / 14))
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
     readonly property int controlsWidth: (lanEnabled ? 9 : 8) * unit
@@ -53,7 +63,7 @@ Row {
             onHeld: panel.run("workspace", ["move", label])
         }
     }
-    Item { width: Math.max(0, strip.width - spaces.width - strip.controlsWidth); height: 1 }
+    Item { id: gap; width: Math.max(0, strip.width - spaces.width - strip.controlsWidth); height: 1 }
     Button {
         label: "󰟸"; page: "Touchpad"; size: 22
         selected: panel.menu === "Touchpad" || panel.menu === "Keys"
@@ -88,11 +98,12 @@ Row {
     }
     Button {
         page: "Settings"
-        selected: panel.controlPage
+        selected: ["Settings", "Guide", "Tools", "Power"].includes(panel.menu)
         width: strip.unit * 3
         readonly property var battery: UPower.displayDevice
         size: strip.unit < 48 ? 12 : 14
         label: (battery?.isPresent ? (UPower.onBattery ? "󰁾 " : "󰂄 ") + Math.round(battery.percentage * 100) + "%  " : "")
             + Qt.formatTime(clock.date, "HH:mm")
+    }
     }
 }

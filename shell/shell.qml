@@ -38,16 +38,19 @@ PanelWindow {
             return base
         }
     }
+    FontLoader { source: panel.settings.fontFile ? "file://" + panel.settings.fontFile : "" }
     function has(action) { return !!settings.commands[action]?.length }
     readonly property bool lightTheme: theme.text().trim() === "light"
     readonly property var paletteData: settings.colors[lightTheme ? "light" : "dark"]
     readonly property int barHeight: 56
+    property bool bluetoothTab: false
+    readonly property DeviceState hardware: DeviceState {}
     readonly property bool inputPanel: menu === "Touchpad" || menu === "Keys"
     // All control pages share one frame. Only the content Loader changes.
     readonly property var routes: ({
-        Settings: ["Control center", ""], Power: ["Session", "Settings"],
-        Audio: ["Audio output", "Settings"], ConnectionsPanel: ["Connections", "Settings"],
-        SystemPanel: ["System", "Settings"], Tools: ["Tools", "SystemPanel"], Guide: ["Touch controls", "SystemPanel"]
+        Settings: ["System", ""], Power: ["Session", "Settings"],
+        Audio: ["Audio output", "Levels"], ConnectionsPanel: ["Connections", ""],
+        Tools: ["Tools", "Settings"], Guide: ["Touch controls", "Settings"]
     })
     readonly property bool controlPage: !!routes[menu]
     readonly property bool leftPanel: menu === "Apps" || menu === "Overview"
@@ -55,7 +58,7 @@ PanelWindow {
     // cancel a pointer grab just because its auto-hide timeout was renewed.
     property bool peeking: false
     readonly property bool revealed: (groups.empty && !isFullscreen) || peeking || menu !== ""
-    readonly property int topHeight: revealed ? 48 : 0
+    readonly property int topHeight: revealed ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
     readonly property int bottomInset: textEntry || oskVisible ? keyboardHeight : chromeVisible ? 88 : 0
     readonly property int menuWidth: Math.min(width, menu === "Apps" ? width : controlPage ? 560 : inputPanel ? 760 : 620)
@@ -155,7 +158,8 @@ PanelWindow {
     property PanelWindow statusBar: PanelWindow {
         screen: panel.screen
         anchors { left: true; right: true; top: true }
-        implicitHeight: panel.revealed ? 48 : 16
+        readonly property int toolbarHeight: strip.implicitHeight
+        implicitHeight: panel.revealed ? toolbarHeight : 16
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
         color: panel.revealed ? panel.paletteData.bg : "transparent"
@@ -213,6 +217,7 @@ PanelWindow {
     }
     FileView {
         id: theme
+        printErrors: false
         path: Quickshell.env("TABLET_THEME")
         watchChanges: true
         onFileChanged: reload()
@@ -250,9 +255,9 @@ PanelWindow {
     Rectangle {
         id: popup
         y: panel.inputPanel ? parent.height - height - panel.bottomInset : 0
-        x: panel.leftPanel ? 0 : panel.width - width
+        x: panel.menu === "Levels" ? Math.round((panel.width - width) / 2) : panel.leftPanel ? 0 : panel.width - width
         width: panel.menu ? panel.menuWidth : 0
-        height: !panel.menu ? 0 : panel.inputPanel ? panel.panelHeight
+        height: !panel.menu ? 0 : panel.menu === "Levels" ? 2 * panel.barHeight + 2 : panel.inputPanel ? panel.panelHeight
             : Math.max(0, Math.min(parent.height - 88, panel.menu === "Apps" ? parent.height : panel.panelHeight))
         visible: panel.menu !== ""
         color: panel.paletteData.bg

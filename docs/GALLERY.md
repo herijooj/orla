@@ -24,10 +24,10 @@ The drawer shows what's not already in the dock. Hold an app to edit its positio
 | --- | --- |
 | [![Touchpad and precision controls](screenshots/touchpad.webp)](screenshots/touchpad.webp) | [![Editing, terminal and Portuguese keyboard shortcuts](screenshots/keys.webp)](screenshots/keys.webp) |
 
-## Control center
+## Earlier control center
 
 ![Battery status, brightness, audio and touch controls](screenshots/settings.webp)
 
-Tap the battery and clock together to open this panel. LAN Mouse, microSD, caffeine, notification muting and night light here come from my host profile. Orla hides optional controls when their commands aren't supplied. Rotation and ambient brightness require compatible sensors and the sensor services.
+This capture predates the adaptive toolbar. Brightness, volume and connections now live in the bar; battery and clock open the system panel. LAN Mouse, microSD, caffeine, notification muting and night light here come from my host profile. Orla hides optional controls when their commands aren't supplied. Rotation and ambient brightness require compatible sensors and the sensor services.
 
 [Back to installation and customization](../README.md#try-it)

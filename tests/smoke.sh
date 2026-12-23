@@ -13,7 +13,7 @@ if orla init 2>/dev/null; then echo 'init overwrote user files' >&2; exit 1; fi
 printf '{"revealMs":1750,"colors":{"dark":{"bg":"#101010"}}}\n' > "$XDG_CONFIG_HOME/orla/settings.json"
 # Add read-only probes to the disposable user copy, not the shipped shell.
 cd "$XDG_CONFIG_HOME/orla/shell"
-awk '/target: "tablet"/ { print; print "        function probe(): string { return JSON.stringify([panel.width, panel.settings.revealMs, panel.settings.colors.dark.bg, panel.menu, dock.x, dock.width, panel.settings.commands.tree.length]) }"; next }1' shell.qml > test.qml
+awk '/target: "tablet"/ { print; print "        function probe(): string { return JSON.stringify([panel.width, panel.settings.revealMs, panel.settings.colors.dark.bg, panel.menu, dock.x, dock.width, panel.settings.commands.tree.length,panel.topHeight]) }"; print "        function levels(): void { panel.toggle(\"Levels\") }"; next }1' shell.qml > test.qml
 mv test.qml shell.qml
 if ! timeout 35 dbus-run-session -- bash -eu -o pipefail <<'TEST'
 sway -c "$HOME/sway.conf" > "$HOME/sway.log" 2>&1 & sw=$!
@@ -28,16 +28,16 @@ ipc(){ orla ipc call tablet "$1"; }
 for i in {1..60}; do if ipc probe 2>/dev/null | grep -q 1750; then break; fi; sleep .1; done
 for width in 1536 1024; do
   if [[ $width == 1024 ]]; then swaymsg -s "$SWAYSOCK" 'output HEADLESS-1 transform 90' >/dev/null; sleep .4; fi
-  for page in apps overview settings; do
+  for page in apps overview settings levels; do
     ipc "$page"; sleep .4
     state=$(ipc probe); echo "$state"
-    jq -e --argjson width "$width" --arg page "$page" '.[0]==$width and .[1]==1750 and .[2]=="#101010" and (.[3]|ascii_downcase)==$page and .[4]*2+.[5]==$width and .[6]>0' <<<"$state" >/dev/null
+    jq -e --argjson width "$width" --arg page "$page" '.[0]==$width and .[1]==1750 and .[2]=="#101010" and (.[3]|ascii_downcase)==$page and .[4]*2+.[5]==$width and .[6]>0 and .[7]==(if $width==1536 then 48 else 96 end)' <<<"$state" >/dev/null
     ipc dismiss
   done
 done
 ! grep -E 'ReferenceError|TypeError|SyntaxError|Failed to load configuration|Binding loop' "$HOME/orla.log"
 TEST
 then
-  tail -30 "$work"/*.log >&2
+  tail -n 30 "$work"/*.log >&2
   exit 1
 fi

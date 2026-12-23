@@ -134,6 +134,7 @@ in {
     then commands
     else removeAttrs commands ["rotation" "autoBrightness"];
   mono = "JetBrainsMono Nerd Font Mono";
+  fontFile = "${pkgs.nerd-fonts.jetbrains-mono}/share/fonts/truetype/NerdFonts/JetBrainsMono/JetBrainsMonoNerdFontMono-Regular.ttf";
   colors = {
     dark = {
       bg = "#000000";
