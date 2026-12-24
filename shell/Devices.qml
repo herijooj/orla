@@ -8,12 +8,17 @@ Picker {
     advanced: "bluetooth"
     emptyText: !adapter ? "No Bluetooth adapter · try Advanced"
         : !adapter.enabled ? "Bluetooth disabled"
-        : adapter.discovering ? "Put your device in pairing mode…" : "Tap Scan to find a new device"
+        : adapter.discovering ? "Put your device in pairing mode…" : "No devices found"
     readonly property var adapter: Bluetooth.defaultAdapter
     property var scanAdapter: null
     property var details: null
     property bool confirmForget: false
-    property string message: "󰂯  Bluetooth"
+    property string message: ""
+    Timer { id: messageTimeout; interval: 6000; onTriggered: devices.message = "" }
+    function showMessage(text) {
+        message = text
+        messageTimeout.restart()
+    }
 
     function stopScan() {
         scanTimeout.stop()
@@ -25,9 +30,9 @@ Picker {
     Process {
         id: pairJob
         onExited: code => {
-            devices.message = code === 0 ? "Paired and connected"
-                : code === 1 ? "Pairing failed · retry or use Advanced for PINs"
-                : "Paired · tap the device to retry connecting"
+            if (code === 0) devices.message = ""
+            else devices.showMessage(code === 1 ? "Pairing failed · retry or use Advanced for PINs"
+                : "Paired · tap the device to retry connecting")
         }
     }
     Timer {
@@ -35,13 +40,16 @@ Picker {
         interval: 15000
         property var device: null
         property bool connecting: false
-        onTriggered: devices.message = !device || device.connected !== connecting
-            ? (connecting ? "Could not connect · try again" : "Could not disconnect")
-            : (connecting ? "Connected" : "Disconnected")
+        onTriggered: {
+            if (!device || device.connected !== connecting)
+                devices.showMessage(connecting ? "Could not connect · try again" : "Could not disconnect")
+            else devices.message = ""
+        }
     }
     function activate(device) {
         if (pairJob.running || connectTimeout.running) return
         confirmForget = false
+        messageTimeout.stop()
         if (!device.paired) {
             message = "Pairing with " + device.name + "…"
             pairJob.command = panel.settings.commands.pairBluetooth.concat([device.address])
@@ -58,7 +66,7 @@ Picker {
         target: connectTimeout.device
         function onConnectedChanged() {
             if (connectTimeout.running && connectTimeout.device.connected === connectTimeout.connecting) {
-                devices.message = connectTimeout.connecting ? "Connected" : "Disconnected"
+                devices.message = ""
                 connectTimeout.stop()
             }
         }
@@ -75,7 +83,7 @@ Picker {
                 onActivated: {
                     devices.stopScan()
                     devices.details = null
-                    devices.message = "󰂯  Bluetooth"
+                    devices.message = ""
                     devices.adapter.enabled = !devices.adapter.enabled
                 }
             }
@@ -89,7 +97,6 @@ Picker {
                         devices.scanAdapter = devices.adapter
                         devices.scanAdapter.discovering = true
                         scanTimeout.restart()
-                        devices.message = "󰂯  Looking for devices"
                     }
                 }
             }
@@ -119,6 +126,8 @@ Picker {
         Key {
             width: row.width - (manage.visible ? manage.width : 0)
             selected: row.modelData.connected
+            accessibleLabel: row.modelData.name + (row.modelData.connected ? ", connected, disconnect" : row.modelData.paired ? ", paired, connect" : ", pair")
+                + (row.modelData.batteryAvailable ? ", battery " + Math.round(row.modelData.battery * 100) + "%" : "")
             label: row.modelData.name + (row.modelData.batteryAvailable ? "  ·  " + Math.round(row.modelData.battery * 100) + "%" : "")
                 + (row.modelData.connected ? "  ·  Disconnect" : row.modelData.paired ? "  ·  Connect" : "  ·  Pair")
             enabled: !!devices.adapter?.enabled && !pairJob.running && !connectTimeout.running
@@ -129,6 +138,7 @@ Picker {
             width: 64
             visible: row.modelData.paired
             label: "⋯"
+            accessibleLabel: "Manage " + row.modelData.name + (selected ? ", expanded" : ", collapsed")
             selected: devices.details === row.modelData
             onActivated: {
                 devices.details = selected ? null : row.modelData

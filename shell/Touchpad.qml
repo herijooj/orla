@@ -10,6 +10,7 @@ Item {
         command: panel.settings.commands.pointer
         running: true
         stdinEnabled: true
+        onExited: pad.dragging = false
     }
     Component.onDestruction: if (pointer.running) pointer.write("quit\n")
     Rectangle {
@@ -21,10 +22,11 @@ Item {
             color: panel.paletteData.fg
             font.family: panel.settings.mono
             opacity: 0.65
-            text: !pointer.running ? "Pointer unavailable" : pad.dragging ? "Dragging · tap Release to drop" : "Slide to move  ·  Tap to click"
+            text: !pointer.running ? "Pointer unavailable" : pad.dragging ? "Dragging" : ""
         }
         MultiPointTouchArea {
             anchors.fill: parent
+            enabled: pointer.running
             mouseEnabled: false
             maximumTouchPoints: 1
             touchPoints: [TouchPoint { id: finger }]
@@ -43,7 +45,7 @@ Item {
     Row {
         id: controls
         anchors.bottom: parent.bottom
-        component Control: Key { width: pad.width / 7 }
+        component Control: Key { width: pad.width / 7; enabled: pointer.running; muted: !enabled }
         Control { label: "Left click"; onActivated: pointer.write("left\n") }
         Control { label: "Right click"; onActivated: pointer.write("right\n") }
         Control {
@@ -54,6 +56,6 @@ Item {
         Control { label: "Scroll ↑"; onActivated: pointer.write("scroll -1\n") }
         Control { label: "Scroll ↓"; onActivated: pointer.write("scroll 1\n") }
         Control { label: "Precision"; selected: pad.precise; onActivated: pad.precise = !pad.precise }
-        Control { label: "Done"; onActivated: panel.menu = "" }
+        Control { label: "Done"; enabled: true; onActivated: panel.menu = "" }
     }
 }

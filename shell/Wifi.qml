@@ -8,7 +8,12 @@ Item {
     property var connecting: null
     property var details: null
     property bool confirmForget: false
-    property string message: "󰖩  Wi-Fi"
+    property string message: ""
+    Timer { id: messageTimeout; interval: 6000; onTriggered: wifi.message = "" }
+    function showMessage(text) {
+        message = text
+        messageTimeout.restart()
+    }
     readonly property bool enteringPassword: !!targetNetwork
     Binding {
         target: wifi.device ?? null
@@ -18,8 +23,8 @@ Item {
     }
     Connections {
         target: wifi.connecting
-        function onConnectionFailed(reason) { wifi.message = "Could not connect · try again" }
-        function onConnectedChanged() { if (wifi.connecting?.connected) wifi.message = "Connected" }
+        function onConnectionFailed(reason) { wifi.showMessage("Could not connect · try again"); wifi.connecting = null }
+        function onConnectedChanged() { if (wifi.connecting?.connected) { wifi.message = ""; wifi.connecting = null } }
     }
     Component.onDestruction: if (enteringPassword) panel.run("hideKeyboard", [], true)
 
@@ -27,9 +32,14 @@ Item {
         if (network.connected || network.stateChanging) return
         details = null
         confirmForget = false
-        connecting = network
-        message = "Connecting…"
-        if (network.known || [WifiSecurityType.Open, WifiSecurityType.Owe].includes(network.security)) network.connect()
+        connecting = null
+        messageTimeout.stop()
+        message = ""
+        if (network.known || [WifiSecurityType.Open, WifiSecurityType.Owe].includes(network.security)) {
+            connecting = network
+            showMessage("Connecting…")
+            network.connect()
+        }
         else if ([WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(network.security)) {
             targetNetwork = network
             Qt.callLater(() => {
@@ -37,11 +47,14 @@ Item {
                 password.forceActiveFocus()
                 panel.run("showKeyboard", [], true)
             })
-        } else message = "Use Advanced for this security type"
+        } else showMessage("Use Advanced for this security type")
     }
     function finish(submit) {
-        if (submit && targetNetwork) targetNetwork.connectWithPsk(password.text)
-        else message = "󰖩  Wi-Fi"
+        if (submit && targetNetwork) {
+            connecting = targetNetwork
+            showMessage("Connecting…")
+            targetNetwork.connectWithPsk(password.text)
+        } else message = ""
         password.clear()
         targetNetwork = null
         panel.run("hideKeyboard", [], true)
@@ -61,7 +74,8 @@ Item {
                 active: Networking.wifiEnabled
                 onActivated: {
                     wifi.details = null
-                    wifi.message = "󰖩  Wi-Fi"
+                    wifi.message = ""
+                    wifi.connecting = null
                     Networking.wifiEnabled = !Networking.wifiEnabled
                 }
             }
@@ -74,7 +88,8 @@ Item {
                     enabled: !!wifi.details?.connected && !wifi.details?.stateChanging
                     onActivated: {
                         wifi.details.disconnect()
-                        wifi.message = "Wi-Fi"
+                        wifi.message = ""
+                        wifi.connecting = null
                     }
                 }
                 Key {
@@ -95,10 +110,13 @@ Item {
         entry: Key {
             required property var modelData
             width: networks.width
-            label: (modelData.connected ? "✓  " : modelData.known ? "󰓎  " : "") + modelData.name
+            label: (modelData.known && !modelData.connected ? "󰓎  " : "") + modelData.name
                 + "  ·  " + Math.round(modelData.signalStrength * 100) + "%"
                 + ([WifiSecurityType.Open, WifiSecurityType.Owe].includes(modelData.security) ? "" : "  ·  Secured")
             selected: modelData.connected
+            accessibleLabel: modelData.name + (modelData.connected ? ", connected" : ", not connected")
+                + (modelData.known ? ", saved" : "") + ", signal " + Math.round(modelData.signalStrength * 100) + "%"
+                + ([WifiSecurityType.Open, WifiSecurityType.Owe].includes(modelData.security) ? ", open" : ", secured")
             onActivated: {
                 if (modelData.connected) {
                     wifi.details = modelData
@@ -115,13 +133,24 @@ Item {
         anchors.centerIn: parent
         visible: wifi.enteringPassword
         width: Math.min(650, wifi.width - 40)
-        Key { width: parent.width; label: "Password · " + (wifi.targetNetwork?.name ?? "") }
+        Text {
+            width: parent.width; height: panel.barHeight
+            leftPadding: 12
+            verticalAlignment: Text.AlignVCenter
+            color: panel.paletteData.fg
+            font.family: panel.settings.mono
+            font.pixelSize: 16
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            text: "Password · " + (wifi.targetNetwork?.name ?? "")
+        }
         Rectangle {
             width: parent.width; height: 56
             color: panel.paletteData.bg
             border.color: panel.paletteData.fg
             TextInput {
                 id: password
+                Accessible.name: "Password for " + (wifi.targetNetwork?.name ?? "Wi-Fi")
                 width: parent.width - 28
                 anchors.centerIn: parent
                 color: panel.paletteData.fg

@@ -13,12 +13,12 @@ Column {
             model: ["Focus", "Move", "Resize"]
             delegate: Choice {
                 required property string modelData
-                label: ({ Focus: "󰋱", Move: "󰁁", Resize: "󰩨" })[modelData] + "  " + modelData
+                label: modelData
                 selected: windows.mode === modelData.toLowerCase()
                 onActivated: windows.mode = modelData.toLowerCase()
             }
         }
-        Choice { label: "󰄬  Done"; onActivated: panel.menu = "" }
+        Choice { label: "Done"; onActivated: panel.menu = "" }
     }
     Row {
         Repeater {
@@ -39,8 +39,8 @@ Column {
     Grid {
         columns: 4
         Repeater {
-            model: [["󰤻  Split ↔", "split h"], ["󰤼  Split ↕", "split v"], ["󰓩  Tabbed", "layout tabbed"], ["󰆧  Stacked", "layout stacking"],
-                    ["󰕰  Tiled", "layout toggle split"], ["󰖲  Floating", "floating toggle"], ["󰊓  Fullscreen", "fullscreen toggle"], ["Focus next  →", "focus next"]]
+            model: [["Split ↔", "split h"], ["Split ↕", "split v"], ["Tabbed", "layout tabbed"], ["Stacked", "layout stacking"],
+                    ["Tiled", "layout toggle split"], ["Floating", "floating toggle"], ["Fullscreen", "fullscreen toggle"], ["Focus next  →", "focus next"]]
             delegate: Choice {
                 required property var modelData
                 label: modelData[0]
@@ -52,6 +52,6 @@ Column {
         Choice { label: "Move to prev"; onActivated: panel.run("workspace", ["move", "prev"], true) }
         Choice { label: "Move to next"; onActivated: panel.run("workspace", ["move", "next"], true) }
         Choice { label: "Focus prev"; onActivated: panel.sway("focus prev") }
-        Choice { label: "×  Close window"; onActivated: panel.run("close") }
+        Choice { label: "Close window"; onActivated: panel.run("close") }
     }
 }

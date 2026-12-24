@@ -17,7 +17,7 @@
     devShells = each (system: let
       pkgs = nixpkgs.legacyPackages.${system};
     in {
-      default = pkgs.mkShell {packages = [packages.${system}.default pkgs.alejandra pkgs.jq pkgs.sway pkgs.dbus pkgs.gnumake];};
+      default = pkgs.mkShell {packages = [packages.${system}.default pkgs.alejandra pkgs.alacritty pkgs.jq pkgs.sway pkgs.dbus pkgs.gnumake];};
     });
   };
 }

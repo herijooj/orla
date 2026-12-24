@@ -3,7 +3,6 @@ import Quickshell.Services.Pipewire
 
 Picker {
     id: audio
-    title: "󰋋  Audio output"
     advanced: "sound"
     emptyText: "No audio outputs"
     readonly property var source: Pipewire.defaultAudioSource
@@ -21,7 +20,9 @@ Picker {
         required property var modelData
         width: audio.width
         leftAligned: true
-        label: (Pipewire.defaultAudioSink === modelData ? "[x] " : "[ ] ") + (modelData.description || modelData.name)
+        label: modelData.description || modelData.name
+        selected: Pipewire.defaultAudioSink === modelData
+        accessibleLabel: label + (selected ? ", selected audio output" : ", audio output")
         onActivated: Pipewire.preferredDefaultAudioSink = modelData
     }
 }

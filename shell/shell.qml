@@ -57,13 +57,13 @@ PanelWindow {
     // Timer.restart() briefly clears running. Never hide the surface and
     // cancel a pointer grab just because its auto-hide timeout was renewed.
     property bool peeking: false
-    readonly property bool revealed: (groups.empty && !isFullscreen) || peeking || menu !== ""
+    readonly property bool revealed: (workspaceTree.empty && !isFullscreen) || peeking || menu !== ""
     readonly property int topHeight: revealed ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
     readonly property int bottomInset: textEntry || oskVisible ? keyboardHeight : chromeVisible ? 88 : 0
-    readonly property int menuWidth: Math.min(width, menu === "Apps" ? width : controlPage ? 560 : inputPanel ? 760 : 620)
+    readonly property int menuWidth: Math.min(width, leftPanel ? width : controlPage ? 560 : inputPanel ? 760 : 620)
     readonly property int panelHeight: Math.max(0, Math.min(screen.height - topHeight - bottomInset,
-        menu === "Apps" ? screen.height : controlPage ? 560 : leftPanel ? 450 : inputPanel ? 286 : 352))
+        leftPanel ? screen.height : controlPage ? 560 : inputPanel ? 286 : 352))
     // Keep the file alive when the drawer's Loader unloads.
     readonly property var favorites: pins.ids.slice()
     readonly property var dockIds: dock.groups.map(group => group.app?.id).filter(Boolean)
@@ -96,10 +96,10 @@ PanelWindow {
         pins.arrangement = JSON.stringify(items)
         favoritesFile.writeAdapter()
     }
-    readonly property bool hasWindow: !groups.empty
-    readonly property bool isFullscreen: !!ToplevelManager.activeToplevel?.fullscreen || groups.expandedId !== 0
+    readonly property bool hasWindow: !workspaceTree.empty
+    readonly property bool isFullscreen: !!ToplevelManager.activeToplevel?.fullscreen || workspaceTree.expandedId !== 0
     function restoreLayout() {
-        if (groups.expandedId) sway("[con_id=" + groups.expandedId + "] fullscreen disable")
+        if (workspaceTree.expandedId) sway("[con_id=" + workspaceTree.expandedId + "] fullscreen disable")
         else if (isFullscreen) sway("fullscreen disable")
     }
     function toggleExpand() {
@@ -107,45 +107,7 @@ PanelWindow {
         if (isFullscreen) restoreLayout()
         else sway("fullscreen enable")
     }
-    // Wayland reports individual fullscreen windows, not Sway container groups.
-    // Track empty workspaces too, without refreshing on title updates.
-    Process {
-        id: groups
-        property bool empty: false
-        property double expandedId: 0
-        property bool pending: false
-        command: panel.settings.commands.tree
-        function refresh() {
-            if (running) pending = true
-            else running = true
-        }
-        function inspect(root) {
-            let vacant = false, active = 0
-            function visit(node, inside) {
-                const children = (node.nodes ?? []).concat(node.floating_nodes ?? [])
-                if ((node.type === "con" || node.type === "floating_con") && node.fullscreen_mode)
-                    inside = node.id
-                if (node.type === "workspace" && node.focused && !children.length) vacant = true
-                if (inside && node.focused) active = inside
-                for (const child of children) visit(child, inside)
-            }
-            visit(root, 0)
-            empty = vacant
-            expandedId = active
-        }
-        stdout: StdioCollector { onStreamFinished: if (text) groups.inspect(JSON.parse(text)) }
-        onExited: if (pending) { pending = false; Qt.callLater(refresh) }
-    }
-    I3IpcListener {
-        subscriptions: ["window", "workspace"]
-        onIpcEvent: event => {
-            if (event.type === "subscribe") { groups.refresh(); return }
-            if (event.type !== "window" && event.type !== "workspace") return
-            const data = JSON.parse(event.data)
-            if (["new", "focus", "close", "move", "empty", "init", "fullscreen_mode"].includes(data.change))
-                groups.refresh()
-        }
-    }
+    readonly property SwayTree workspaceTree: SwayTree {}
     readonly property bool fitWorkspace: revealed && !inputPanel
     readonly property bool chromeVisible: revealed && (!inputPanel || !oskVisible)
     Timer { id: reveal; interval: panel.settings.revealMs ?? 5000; onTriggered: panel.peeking = false }
@@ -203,7 +165,7 @@ PanelWindow {
     // OSK, mapped after the panel drops, on top.
     WlrLayershell.layer: (textEntry || oskVisible) ? WlrLayer.Top : WlrLayer.Overlay
     // The virtual pointer needs to reach the app behind the touchpad.
-    readonly property bool dismissOutside: menu !== "Touchpad" && (menu !== "" || (peeking && !groups.empty))
+    readonly property bool dismissOutside: menu !== "Touchpad" && (menu !== "" || (peeking && !workspaceTree.empty))
     implicitHeight: fitWorkspace ? 0 : inputPanel ? screen.height - topHeight : 1
     exclusiveZone: !isFullscreen && inputPanel ? panelHeight + bottomInset : 0
     color: menu === "Apps" ? paletteData.bg : "transparent"
@@ -213,7 +175,7 @@ PanelWindow {
         Region { item: popup; intersection: Intersection.Combine }
     }
     onIsFullscreenChanged: {
-        dismiss()
+        if (menu !== "Overview") dismiss()
     }
     FileView {
         id: theme
@@ -234,6 +196,7 @@ PanelWindow {
     function sway(command) { I3.dispatch(command) }
     IpcHandler {
         target: "tablet"
+        function reveal(): void { panel.showChrome() }
         function apps(): void { panel.toggle("Apps") }
         function settings(): void { panel.toggle("Settings") }
         function overview(): void { panel.toggle("Overview") }
@@ -258,17 +221,17 @@ PanelWindow {
         x: panel.menu === "Levels" ? Math.round((panel.width - width) / 2) : panel.leftPanel ? 0 : panel.width - width
         width: panel.menu ? panel.menuWidth : 0
         height: !panel.menu ? 0 : panel.menu === "Levels" ? 2 * panel.barHeight + 2 : panel.inputPanel ? panel.panelHeight
-            : Math.max(0, Math.min(parent.height - 88, panel.menu === "Apps" ? parent.height : panel.panelHeight))
+            : Math.max(0, Math.min(parent.height - 88, panel.leftPanel ? parent.height : panel.panelHeight))
         visible: panel.menu !== ""
         color: panel.paletteData.bg
         clip: true
-        border.color: panel.menu === "Apps" ? "transparent" : panel.paletteData.inactive
+        border.color: panel.leftPanel ? "transparent" : panel.paletteData.inactive
         PanelHeader {
             id: heading
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-            visible: panel.controlPage || panel.menu === "Overview"
+            visible: panel.controlPage
             height: visible ? panel.barHeight : 0
-            title: panel.routes[panel.menu]?.[0] ?? (panel.menu === "Apps" ? "Applications" : "Open windows")
+            title: panel.routes[panel.menu]?.[0] ?? ""
             back: panel.routes[panel.menu]?.[1] ?? ""
         }
         Loader {
@@ -281,7 +244,7 @@ PanelWindow {
             id: footer
             anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: 1 }
             height: active ? 40 : 0
-            active: panel.controlPage
+            active: panel.menu === "Settings"
             source: "MetricsFooter.qml"
         }
     }

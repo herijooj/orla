@@ -105,13 +105,16 @@ Item {
             }
         }
         Rectangle {
-            width: tools.width - back.width - done.width - action.width - pin.width - close.width
+            width: tools.width - back.width - done.width - action.width - pin.width
             radius: height / 2
             height: tools.height
             color: panel.paletteData.bg
+            // Keep edit actions in place without presenting an inert search field.
+            border.width: field.visible ? 1 : 0
             border.color: drawer.typing ? panel.paletteData.fg : panel.paletteData.inactive
             TextInput {
                 id: field
+                visible: !drawer.editing || drawer.folder >= 0
                 anchors.fill: parent
                 anchors.leftMargin: 24; anchors.rightMargin: 24
                 verticalAlignment: TextInput.AlignVCenter
@@ -120,10 +123,9 @@ Item {
                 color: panel.paletteData.fg
                 clip: true
                 maximumLength: 80
-                enabled: !drawer.editing || drawer.folder >= 0
                 activeFocusOnPress: false
                 onAccepted: {
-                    if (drawer.editing) drawer.rename()
+                    if (drawer.editing && drawer.folder >= 0) drawer.rename()
                     else if (drawer.query && drawer.entries.length) drawer.activate(drawer.entries[0])
                     else drawer.stopTyping()
                 }
@@ -136,7 +138,7 @@ Item {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     visible: !field.displayText
-                    text: drawer.editing ? (drawer.folder >= 0 ? "Folder name" : "Drag onto icon or edge")
+                    text: drawer.editing ? "Folder name"
                         : drawer.folder >= 0 ? drawer.slotsList[drawer.folder].name : "Search applications"
                 }
                 MouseArea {
@@ -145,7 +147,7 @@ Item {
                     onClicked: {
                         drawer.typing = true
                         field.forceActiveFocus()
-                        if (drawer.editing) field.selectAll()
+                        if (drawer.editing && drawer.folder >= 0) field.selectAll()
                         Qt.inputMethod.show()
                     }
                 }
@@ -182,12 +184,6 @@ Item {
                 if (drawer.editing && drawer.folder >= 0) drawer.rename()
                 drawer.navigate(drawer.query ? -1 : drawer.folder, !drawer.editing)
             }
-        }
-        Key {
-            id: close
-            label: "×"; size: 26; width: 56
-            accessibleLabel: "Close applications"
-            onActivated: panel.menu = ""
         }
     }
     Flickable {

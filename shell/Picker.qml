@@ -2,28 +2,50 @@ import QtQuick
 
 Item {
     id: picker
-    required property string title
+    property string title: ""
     required property string advanced
     required property string emptyText
-    property bool embedded: panel.menu === "ConnectionsPanel"
     property alias entries: list.model
     property alias entry: list.delegate
     property alias header: list.header
-    Row {
-        id: tabs
-        Key { visible: picker.embedded; width: picker.width * 0.7; label: picker.title; leftAligned: true }
-        Key { width: picker.width * (picker.embedded ? 0.3 : 1); label: "Advanced  ›"; onActivated: panel.run(picker.advanced) }
+    Text {
+        id: status
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: picker.title ? implicitHeight + 24 : 0
+        visible: !!picker.title
+        leftPadding: 12
+        rightPadding: 12
+        verticalAlignment: Text.AlignVCenter
+        color: panel.paletteData.fg
+        font.family: panel.settings.mono
+        font.pixelSize: 15
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        text: picker.title
     }
     ListView {
         id: list
-        anchors { top: tabs.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: status.bottom; bottom: advancedButton.top; left: parent.left; right: parent.right }
         clip: true
-        Text {
-            anchors.centerIn: parent
+        footer: Text {
+            width: list.width
+            height: !list.count ? implicitHeight + 24 : 0
             visible: !list.count
+            leftPadding: 12
+            rightPadding: 12
+            verticalAlignment: Text.AlignVCenter
             color: panel.paletteData.fg
             font.family: panel.settings.mono
+            font.pixelSize: 15
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
             text: picker.emptyText
         }
+    }
+    Key {
+        id: advancedButton
+        anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
+        label: "Advanced  ›"
+        onActivated: panel.run(picker.advanced)
     }
 }

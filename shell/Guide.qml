@@ -3,37 +3,62 @@ import QtQuick
 Item {
     id: guide
     ListView {
-        anchors.fill: parent
+        anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
+        spacing: 12
+        bottomMargin: 16
         clip: true
         model: [
-            ["Hold an app", "Pin it to the dock or drag onto another app to group"],
-            ["Hold a dock icon", "Release for a new window, if the app supports it"],
-            ["Pin or unpin", "Hold a dock icon, drag straight up until Pin or Unpin appears, then release"],
-            ["Tap a dock icon", "Open an app or cycle through its windows"],
-            ["Move an app", "Drop at a tile edge to reorder, or tap two tiles in Edit"],
-            ["Tap / hold a number", "Switch workspace / move the window there"],
-            ["Tap / hold keyboard", "Show or hide keyboard / toggle automatic opening"],
-            ["Hold touchpad", "Show editing keys"],
-            ["Hold a letter", "Choose an accent on supported keyboard layouts"],
-            ["Hold ×", "Close the focused window"],
-            ["Brightness / volume", "Slide sideways or scroll to adjust. Tap for sliders."],
-            ["Hold volume", "Mute or unmute"],
-            ["Hold brightness", "Toggle automatic brightness on supported devices"],
-            ["Wi-Fi / Bluetooth", "Tap for devices. Hold Wi-Fi for settings or Bluetooth to toggle."],
-            ["Theme", "Tap to switch light and dark. Hold for night light when combined; a crescent means it’s on."],
-            ["Tap clock / battery", "Open system tools and power settings"],
-            ["Tap volume percentage", "Choose audio output"],
-            ["Tap power profile", "Leaf: saver · gauge: balanced · rocket: performance if supported"],
-            ["Reorder dock", "Hold a pinned icon and drag it onto another pinned icon"],
-            ["Reveal controls", "Touch the top-left corner"],
-            ["Hide controls", "Tap outside or wait for auto-hide. Empty desktops keep controls visible."],
-            ["Tap / hold expand", "Expand or restore the focused window / arrange windows"],
-            ["Clock → ⏻ → Log out", "End the Sway session"]
+            { gap: true, label: "Apps", hint: "Tap to open or close the drawer" },
+            { label: "Dock icon", hint: "Tap to open or cycle windows; hold and release for a new window when supported" },
+            { label: "Reorder dock", hint: "Hold a pinned icon and drag onto another pinned icon" },
+            { label: "Pin / unpin", hint: "Hold a dock icon, drag straight up, then release" },
+            { label: "Drawer app", hint: "Hold to pin, or drag onto another app to group" },
+            { label: "Reorder apps", hint: "Drop at an edge or tap two apps in Edit" },
+            { gap: true, label: "Workspace number", hint: "Tap to switch; hold to move the window there" },
+            { label: "Magnifier", hint: "Tap to open or close the overview" },
+            { label: "Overview", hint: "Tap a workspace to switch or a window to focus; drag a preview to another workspace to move it without following" },
+            { gap: true, label: "List", hint: "Tap on a workspace to see its windows, including hidden ones" },
+            { label: "Window row", hint: "Tap to focus; tap Close, then Confirm to close" },
+            { label: "Cancel close", hint: "Tap Cancel instead of Confirm" },
+            { gap: true, label: "Keyboard", hint: "Tap to show or hide; hold to toggle automatic opening" },
+            { label: "Touchpad", hint: "Tap for the pointer or hold for editing keys. Slide on the pad to move; tap to click" },
+            { label: "Drag / Release", hint: "Tap Drag, move the pointer, then tap Release to drop" },
+            { label: "Letter", hint: "Hold for accents on supported layouts" },
+            { gap: true, label: "×", hint: "Hold to close the focused window" },
+            { label: "Expand", hint: "Tap to expand or restore; hold to arrange windows" },
+            { label: "Brightness / volume", hint: "Tap for sliders; slide or scroll to adjust. Hold volume to mute; hold brightness for auto mode when supported" },
+            { label: "Wi-Fi / Bluetooth", hint: "Tap for devices; hold Wi-Fi for settings or Bluetooth to toggle" },
+            { label: "Theme", hint: "Tap for light/dark; hold for night light when available. Crescent means it’s on" },
+            { label: "Clock / battery", hint: "Tap for system tools and power settings" },
+            { label: "Volume percentage", hint: "Tap to choose audio output" },
+            { label: "Power profile", hint: "Tap to change performance mode when supported" },
+            { gap: true, label: "Reveal controls", hint: "Touch the top-left corner" },
+            { label: "Hide controls", hint: "Tap outside or wait; controls stay visible on empty desktops" },
+            { label: "Log out", hint: "Clock → power → Log out" }
         ]
         delegate: Row {
             required property var modelData
-            Key { width: guide.width * 0.4; label: modelData[0]; size: 14; leftAligned: true; wrap: true; muted: true }
-            Key { width: guide.width * 0.6; label: modelData[1]; size: 14; leftAligned: true; wrap: true }
+            width: ListView.view.width
+            spacing: 12
+            topPadding: modelData.gap ? 12 : 0
+            Text {
+                width: (parent.width - parent.spacing) * 0.38
+                text: modelData.label
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.family: panel.settings.mono
+                font.pixelSize: 14
+                color: panel.paletteData.fg
+            }
+            Text {
+                width: (parent.width - parent.spacing) * 0.62
+                text: modelData.hint
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.family: panel.settings.mono
+                font.pixelSize: 14
+                color: panel.paletteData.fg
+            }
         }
     }
 }
