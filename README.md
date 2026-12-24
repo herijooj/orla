@@ -10,6 +10,14 @@ I want the whole screen when I'm reading a paper. When I open a notebook beside 
 
 Orla is the setup I use. Take it as it is, change a button, or use the source as the starting point for something very different.
 
+## Five workspaces, at a glance
+
+[![Orla’s workspace overview with tiled windows, empty workspaces and a window list](docs/screenshots/overview.webp)](docs/GALLERY.md#workspace-overview)
+
+Tap the magnifying glass to see where everything is. The previews follow the actual layout without showing the contents of your windows. Tap a window to focus it, or drag it to another workspace and let Sway fit it into place. You stay in the overview, so you can move several windows in a row.
+
+For a window that's too small to tap or hidden behind another, choose **List** on its workspace. Tap its title to focus it, or **Close → Confirm** to close just that window. [See the portrait layout and gestures](docs/GALLERY.md#workspace-overview).
+
 ## How it works
 
 - Touch the **upper-left corner**. The bar and dock appear over your work. Tap outside to dismiss. On an empty workspace they stay visible.
@@ -17,16 +25,16 @@ Orla is the setup I use. Take it as it is, change a button, or use the source as
 - Tap Wi-Fi or Bluetooth to open the corresponding device list. Hold Wi-Fi for advanced settings or Bluetooth to toggle the adapter. The battery and clock open system tools and power controls.
 - Tap a number to change workspaces. Hold it to send the focused window there and follow it.
 - Tap a dock icon to launch, focus or cycle windows. Hold and release for another window where supported. Hold and drag sideways to reorder pinned apps, or upward to pin or unpin.
-- Open the drawer to search, arrange apps and create folders. Apps already in the dock don't take another slot in the drawer.
+- Tap the applications button in the dock to open or close the drawer. Search, arrange apps and create folders there. Apps already in the dock don't take another slot in the drawer.
 - Tap the keyboard to show or hide it manually. Hold to switch automatic opening on or off. Hold the touchpad button for editing keys.
 - Tap the power profile to cycle through power saver (leaf), balanced (gauge) and performance (rocket, if supported).
 - Tap Expand to zoom into one window or restore the split. Hold that same button to arrange windows. Sway still owns tiling, keyboard shortcuts and window placement.
 
-| Applications | Earlier control center |
+| Applications | System |
 | --- | --- |
-| [![Application drawer with folders and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![Control center with brightness and audio controls](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
+| [![Application drawer and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![System tools and metrics](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
 
-These screenshots show the earlier control center on my daily setup. Its frequent actions now live directly in the toolbar. The [gallery](docs/GALLERY.md) explains which controls come from my hardware and shows how tap and hold work.
+The desktop photo is from my Surface. The overview and panels are real Orla captures from an isolated Sway session with sample data. See the [gallery](docs/GALLERY.md) for more gestures and the [roadmap](docs/ROADMAP.md) for what's next.
 
 ## Try it
 
@@ -70,6 +78,19 @@ The user service follows `sway-session.target`. If you manage Sway with Home Man
 
 On NixOS you can also import `inputs.orla.nixosModules.default` and set `programs.orla.enable = true;` **at the system level** to enable Sway, dconf, UPower, IIO and swaylock PAM support. This doesn't install the user shell by itself. Configure audio, networking, Bluetooth and hardware permissions on your host. Suspend, power profiles and sensor features depend on system support. The Home Manager module uses your `pkgs`; compare its versions with `flake.lock` if the Stevia patches fail.
 
+### Optional keyboard shortcuts
+
+The shell doesn't change your bindings. With `orla` on your path, you can add these to your Sway configuration. Replace conflicting bindings first.
+
+```sway
+# Left Super on the reference keyboard. Adjust the keycode for your layout.
+bindcode --release 133 exec orla ipc call tablet reveal
+bindsym Mod4+Tab exec orla ipc call tablet overview
+bindgesture swipe:3:up exec orla ipc call tablet apps
+```
+
+`reveal` restarts the `revealMs` timer without opening a menu. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
+
 ## Make it yours
 
 Start with `~/.config/orla/settings.json`. Only override what you care about:
@@ -83,7 +104,7 @@ Start with `~/.config/orla/settings.json`. Only override what you care about:
 }
 ```
 
-`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `profile`, `rotation`, `caffeine`, `theme`, `dnd`. Tap the half-filled circle to switch themes. If your host provides `night`, hold that button to toggle night light; a crescent indicates it is on. Add `night` explicitly to the list if you prefer a separate button. Controls that need an optional command are skipped when it is absent. The center group moves to a second row when space runs out.
+`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `profile`, `rotation`, `caffeine`, `theme`, `dnd`. If you omit `profile` from the bar, the power switch moves to System. Tap the half-filled circle to switch themes. If your host provides both `theme` and `night`, hold that button to toggle night light; a crescent indicates it is on. Without a theme switch, night light gets its own button by default. Add `night` explicitly to the list if you prefer a separate button. Controls that need an optional command are skipped when it is absent. The center group moves to a second row when space runs out.
 
 Restart Orla after editing settings. `orla profile` prints the base profile **before** these overrides. Commands are argument arrays, not shell strings, and programs must be available to the session. Treat settings and QML as executable code. Never put secrets in Nix settings or share an unreviewed profile.
 
@@ -95,7 +116,7 @@ For a checkout, `ORLA_SHELL_DIR="$PWD/shell" nix run .` runs the working tree. `
 
 ```sh
 nix develop
-make test     # isolated headless Sway: portrait, landscape, drawer, overview, settings
+make test     # isolated headless Sway: both orientations, gestures and control pages
 make check    # flake checks
 make dev      # current QML on your active display
 ```

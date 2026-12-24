@@ -14,12 +14,15 @@ Keep automatic tiling, five workspaces, one top-left reveal corner and direct ac
 
 - [x] Verify that expanding and restoring one half of a 50/50 split preserves geometry.
 - [x] Restore before launching from the dock/drawer or cycling to another dock window. Verified a third Alacritty window opens focused in a three-way split. Explicit workspace switches bypass this logic.
-- [ ] Test nested splits, group fullscreen, closing an expanded window and application-driven fullscreen. Do not assume the compositor exposes who requested fullscreen.
+- [x] Check nested splits and restoring a fullscreen group in headless Sway.
+- [ ] Check closing an expanded window and application-driven fullscreen. Do not assume the compositor exposes who requested fullscreen.
 
 ## 3. Visual overview
 
-- [ ] Share a Sway tree model between shell and overview. Represent each workspace, including empty ones, with proportional window rectangles, icons, titles and focus.
-- [ ] Tap to switch or focus. Drag between workspaces with drop feedback. Target closes by container ID.
+- [x] Share a Sway tree model between shell and overview. Represent each workspace, including empty ones, with proportional window rectangles, icons, titles and focus.
+- [x] Tap to switch or focus. Drag between workspaces with drop feedback. Target closes by container ID.
+- [x] Exercise switching, focusing, dragging and confirmed close with a virtual pointer in landscape and portrait. Check nested splits, floating windows and group fullscreen/restore in headless Sway.
+- [ ] Check finger drag thresholds, small targets and covered windows on a touchscreen.
 
 ## 4. Arrange mode
 
@@ -28,5 +31,8 @@ Keep automatic tiling, five workspaces, one top-left reveal corner and direct ac
 
 ## 5. Drawer and polish
 
+- [x] Toggle the drawer from the dock, keep metrics on System and expose timed bar/dock reveal over IPC.
+- [x] Test drawer search, folder renaming and reopening in both orientations.
 - [ ] Evaluate horizontal pages, folder popovers, drag-to-pin and clearer drop targets.
+- [ ] Explore dropping an app onto a workspace to launch it there. Decide how to handle apps that reuse existing windows before implementing this.
 - [ ] Recheck touch targets, keyboard space, both orientations, idle CPU and memory. Update Guide.qml with every gesture change.
