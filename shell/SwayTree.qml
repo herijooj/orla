@@ -21,16 +21,32 @@ Item {
             width: value.width ?? 0, height: value.height ?? 0 }
     }
     function emptyWorkspaces() {
-        return [1, 2, 3, 4, 5].map(num => ({ num, active: false,
+        return Array.from({length: panel.workspaceCount}, (_, index) => ({ num: index + 1, active: false,
             rect: emptyRect(), windows: [] }))
     }
     function inspect(root) {
+        // An exclusive layer (including our menus) clears Sway's focused
+        // flag. The focus stack still tracks the workspace and window below.
+        // A snapshot can arrive after the menu closes, so use the snapshot's
+        // own state rather than the current visibility of the shell.
+        let leaf = root
+        while (!leaf.focused && leaf.focus?.length) {
+            // Moving a window can put its destination first in the output's
+            // focus history even though Sway still displays the source.
+            const next = leaf.type === "output" && leaf.current_workspace
+                ? leaf.nodes.find(child => child.name === leaf.current_workspace)
+                : (leaf.nodes ?? []).concat(leaf.floating_nodes ?? [])
+                    .find(child => child.id === leaf.focus[0])
+            if (!next) break
+            leaf = next
+        }
+        if (leaf !== root) leaf.focused = true
         const rows = emptyWorkspaces()
         let vacant = false, expanded = 0
         function visit(node, workspace, floating, fullscreen) {
             const children = (node.nodes ?? []).concat(node.floating_nodes ?? [])
             if (node.type === "workspace") {
-                workspace = node.num >= 1 && node.num <= 5 ? rows[node.num - 1] : null
+                workspace = node.num >= 1 && node.num <= rows.length ? rows[node.num - 1] : null
                 if (workspace) {
                     workspace.rect = rect(node.rect)
                 }

@@ -20,8 +20,8 @@ Item {
     property bool moved: false
     property int drop: 0
 
-    readonly property int columns: width > height ? 3 : 2
-    readonly property int rows: 6 / columns
+    readonly property int columns: width > height ? Math.ceil(Math.sqrt((panel.workspaceCount + 1) * 1.4)) : 2
+    readonly property int rows: Math.ceil((panel.workspaceCount + 1) / columns)
     readonly property int pad: 12
     readonly property int gap: 12
     readonly property real cellWidth: Math.max(0, (width - 2 * pad - (columns - 1) * gap) / columns)
@@ -30,7 +30,7 @@ Item {
     function cellX(index) { return pad + (index % columns) * (cellWidth + gap) }
     function cellY(index) { return pad + Math.floor(index / columns) * (cellHeight + gap) }
     function workspaceAt(point) {
-        for (let index = 0; index < 5; ++index) {
+        for (let index = 0; index < panel.workspaceCount; ++index) {
             const x = cellX(index), y = cellY(index)
             if (point.x >= x && point.x < x + cellWidth && point.y >= y && point.y < y + cellHeight)
                 return index + 1
@@ -50,7 +50,7 @@ Item {
         closeId = 0
     }
     function switchTo(num) {
-        panel.sway("workspace number " + num)
+        panel.run("workspace", ["switch", String(num)], true)
         panel.dismiss()
     }
     function hasWindow(num, id) {
@@ -118,7 +118,7 @@ Item {
     onCellHeightChanged: reset()
 
     Repeater {
-        model: 5
+        model: panel.workspaceCount
         delegate: Rectangle {
             id: card
             required property int index
@@ -262,7 +262,7 @@ Item {
     }
 
     Item {
-        x: overview.cellX(5); y: overview.cellY(5)
+        x: overview.cellX(panel.workspaceCount); y: overview.cellY(panel.workspaceCount)
         width: overview.cellWidth; height: overview.cellHeight
         clip: true
         Text {

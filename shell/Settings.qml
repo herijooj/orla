@@ -18,7 +18,8 @@ Column {
         id: reader
         property string message: ""
         onExited: (code, exitStatus) => {
-            message = code === 3 ? "Reboot needed" : code === 2 ? "Card busy" : code ? "SD error" : ""
+            message = code === 3 ? "Reboot needed" : code === 2 ? "Card busy"
+                : code === 4 ? "Try again" : code === 5 ? "Automount error" : code ? "SD error" : ""
             panel.hardware.update()
         }
     }

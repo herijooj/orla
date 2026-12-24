@@ -3,7 +3,8 @@ import QtQuick
 Row {
     id: row
     readonly property var hw: panel.hardware
-    readonly property var names: ["brightness", "volume", "wifi", "bluetooth", "profile", "rotation", "caffeine", "theme", "dnd", "night"]
+    readonly property var indicators: panel.settings.indicators ?? {}
+    readonly property var names: ["brightness", "volume", "wifi", "bluetooth", "profile", "rotation", "caffeine", "theme", "dnd", "night"].concat(Object.keys(indicators))
     readonly property var defaults: names.filter(name => name !== "night" || !panel.has("theme"))
     readonly property var controls: (panel.settings.bar?.center ?? defaults)
         .filter((name, i, list) => list.indexOf(name) === i && names.includes(name)
@@ -32,7 +33,7 @@ Row {
             id: slot
             required property string modelData
             readonly property bool level: modelData === "brightness" || modelData === "volume"
-            height: 48; width: row.unit * (level && !row.compact ? 2 : 1)
+            height: panel.rowHeight; width: row.unit * (level && !row.compact ? 2 : 1)
             sourceComponent: level ? slider : toggle
             Component {
                 id: slider
@@ -50,8 +51,8 @@ Row {
                         font.family: panel.settings.mono; font.pixelSize: 14
                         color: key.inverted ? panel.paletteData.bg : panel.paletteData.fg
                     }
-                    label: row.icons[action]; size: 22
-                    accessibleLabel: row.labels[action]
+                    label: row.icons[action] ?? row.indicators[action]?.icon ?? action; size: 22
+                    accessibleLabel: row.labels[action] ?? row.indicators[action]?.label ?? action
                     muted: (action === "wifi" && !row.hw.network) || (action === "bluetooth" && !row.hw.adapter?.enabled)
                     selected: action === "bluetooth" ? row.hw.connected : action === "theme" ? panel.lightTheme : row.hw.flags.includes(action)
                     onActivated: {

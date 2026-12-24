@@ -7,11 +7,15 @@ import Quickshell.Bluetooth
 
 Item {
     id: state
-    readonly property string profileName: PowerProfiles.profile === PowerProfile.PowerSaver ? "Power saver"
-        : PowerProfiles.profile === PowerProfile.Performance ? "Performance" : "Balanced"
-    readonly property string profileIcon: PowerProfiles.profile === PowerProfile.PowerSaver ? "󰌪"
-        : PowerProfiles.profile === PowerProfile.Performance ? "󱓞" : "󰾅"
+    readonly property int currentProfile: !panel.has("cycleProfile") ? PowerProfiles.profile
+        : flags.includes("power-saver") ? PowerProfile.PowerSaver
+        : flags.includes("performance") ? PowerProfile.Performance : PowerProfile.Balanced
+    readonly property string profileName: currentProfile === PowerProfile.PowerSaver ? "Power saver"
+        : currentProfile === PowerProfile.Performance ? "Performance" : "Balanced"
+    readonly property string profileIcon: currentProfile === PowerProfile.PowerSaver ? "󰌪"
+        : currentProfile === PowerProfile.Performance ? "󱓞" : "󰾅"
     function cycleProfile() {
+        if (panel.has("cycleProfile")) { toggle("cycleProfile"); return }
         if (PowerProfiles.profile === PowerProfile.PowerSaver) PowerProfiles.profile = PowerProfile.Balanced
         else if (PowerProfiles.profile === PowerProfile.Balanced && PowerProfiles.hasPerformanceProfile)
             PowerProfiles.profile = PowerProfile.Performance
@@ -82,5 +86,5 @@ Item {
     }
     function update() { if (!status.running) status.running = true }
     Timer { id: refresh; interval: 400; onTriggered: state.update() }
-    Timer { running: panel.revealed; triggeredOnStart: true; repeat: true; interval: 8000; onTriggered: state.update() }
+    Timer { running: panel.barVisible; triggeredOnStart: true; repeat: true; interval: 8000; onTriggered: state.update() }
 }

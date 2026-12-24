@@ -19,5 +19,5 @@ Grid {
     Tile { visible: panel.has("vpnStatus"); label: "Tailscale · " + dashboard.vpn; onActivated: tailscale.running = true }
     Tile { visible: panel.has("connect"); label: "󰀲  KDE Connect"; onActivated: panel.run("connect") }
     Tile { label: "Tools  ›"; onActivated: panel.menu = "Tools" }
-    Tile { label: "Touch controls  ›"; onActivated: panel.menu = "Guide" }
+    Tile { label: "Controls  ›"; onActivated: panel.menu = "Guide" }
 }

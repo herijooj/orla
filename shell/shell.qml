@@ -43,6 +43,17 @@ PanelWindow {
     readonly property bool lightTheme: theme.text().trim() === "light"
     readonly property var paletteData: settings.colors[lightTheme ? "light" : "dark"]
     readonly property int barHeight: 56
+    // Accept older profiles, but choose layout and capabilities independently.
+    readonly property bool virtualInput: settings.virtualInput ?? !settings.desktopMode
+    readonly property int rowHeight: settings.rowHeight ?? (settings.desktopMode ? 36 : 48)
+    readonly property int workspaceCount: {
+        const base = Math.max(1, settings.workspaceCount ?? 5)
+        // Ignore scratchpads and sparse, high-numbered utility workspaces.
+        if (!(settings.extraWorkspaces ?? settings.desktopMode)) return base
+        return I3.workspaces.values.reduce((n, ws) => ws.num <= 32 ? Math.max(n, ws.num) : n, base)
+    }
+    onWorkspaceCountChanged: if (workspaceTree) workspaceTree.refresh()
+    readonly property bool barVisible: revealed
     property bool bluetoothTab: false
     readonly property DeviceState hardware: DeviceState {}
     readonly property bool inputPanel: menu === "Touchpad" || menu === "Keys"
@@ -50,7 +61,7 @@ PanelWindow {
     readonly property var routes: ({
         Settings: ["System", ""], Power: ["Session", "Settings"],
         Audio: ["Audio output", "Levels"], ConnectionsPanel: ["Connections", ""],
-        Tools: ["Tools", "Settings"], Guide: ["Touch controls", "Settings"]
+        Tools: ["Tools", "Settings"], Guide: ["Controls", "Settings"]
     })
     readonly property bool controlPage: !!routes[menu]
     readonly property bool leftPanel: menu === "Apps" || menu === "Overview" || menu === "Arrange"
@@ -58,9 +69,9 @@ PanelWindow {
     // cancel a pointer grab just because its auto-hide timeout was renewed.
     property bool peeking: false
     readonly property bool revealed: (workspaceTree.empty && !isFullscreen) || peeking || menu !== ""
-    readonly property int topHeight: revealed ? statusBar.toolbarHeight : 0
+    readonly property int topHeight: barVisible ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
-    readonly property int bottomInset: textEntry || oskVisible ? keyboardHeight : chromeVisible ? 88 : 0
+    readonly property int bottomInset: (virtualInput && textEntry) || oskVisible ? keyboardHeight : chromeVisible ? 88 : 0
     readonly property int menuWidth: Math.min(width, leftPanel ? width : controlPage ? 560 : inputPanel ? 760 : 620)
     readonly property int panelHeight: Math.max(0, Math.min(screen.height - topHeight - bottomInset,
         leftPanel ? screen.height : controlPage ? 560 : inputPanel ? 286 : 352))
@@ -71,6 +82,7 @@ PanelWindow {
     FileView {
         id: favoritesFile
         blockLoading: true
+        blockWrites: true
         path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/tablet-favorites.json"
         printErrors: false
         adapter: JsonAdapter {
@@ -121,17 +133,17 @@ PanelWindow {
         screen: panel.screen
         anchors { left: true; right: true; top: true }
         readonly property int toolbarHeight: strip.implicitHeight
-        implicitHeight: panel.revealed ? toolbarHeight : 16
+        implicitHeight: panel.barVisible ? toolbarHeight : 16
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
-        color: panel.revealed ? panel.paletteData.bg : "transparent"
-        mask: Region { item: panel.revealed ? strip : corner }
-        Bar { id: strip; anchors.fill: parent; visible: panel.revealed }
+        color: panel.barVisible ? panel.paletteData.bg : "transparent"
+        mask: Region { item: panel.barVisible ? strip : corner }
+        Bar { id: strip; anchors.fill: parent; visible: panel.barVisible }
         MouseArea {
             id: corner
             anchors { top: parent.top; left: parent.left }
             width: 64; height: 16
-            visible: !panel.revealed
+            visible: !panel.barVisible
             onPressed: panel.showChrome()
         }
     }
@@ -140,24 +152,36 @@ PanelWindow {
     // a corner reveal with no menu. Input panels reserve their own space.
     anchors { left: true; right: true; bottom: true; top: panel.fitWorkspace }
     margins.top: fitWorkspace ? topHeight : 0
-    readonly property bool textEntry: (menu === "ConnectionsPanel" && !!page.item?.enteringPassword)
+    readonly property bool textEntry: (menu === "Search" && virtualInput) || (menu === "ConnectionsPanel" && !!page.item?.enteringPassword)
         || (menu === "Apps" && !!page.item?.typing)
     // App text fields can raise the OSK independently of our menus. Poll
     // Stevia's D-Bus Visible property (same call tablet-input uses;
     // --auto-start=no so a stopped Stevia stays stopped). Quickshell
     // 0.3.2 has no DBusObject property watch and busctl monitor needs
     // eavesdropping (denied), so this poll stands until an upgrade.
-    property bool oskVisible: false
+    // Only an open panel or temporarily revealed dock can cover an app's OSK.
+    readonly property bool watchOsk: virtualInput && (peeking || menu !== "")
+    readonly property bool oskVisible: watchOsk && oskPoll.detected
+    onWatchOskChanged: if (!watchOsk) oskPoll.detected = false
     Timer {
-        interval: 700; running: true; repeat: true; triggeredOnStart: true
+        interval: 700; running: panel.watchOsk; repeat: true; triggeredOnStart: true
         onTriggered: if (!oskPoll.running) oskPoll.running = true
     }
     Process {
         id: oskPoll
+        property bool detected: false
         command: ["busctl", "--user", "--timeout=2s", "--auto-start=no", "get-property", "sm.puri.OSK0", "/sm/puri/OSK0", "sm.puri.OSK0", "Visible"]
-        stdout: StdioCollector { onStreamFinished: if (text) panel.oskVisible = text.includes("true") }
+        stdout: StdioCollector { onStreamFinished: oskPoll.detected = panel.watchOsk && text.includes("true") }
     }
-    WlrLayershell.keyboardFocus: textEntry ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // Virtual input panels must keep sending keys to the application below.
+    // Never capture keys just because the dock is visible on an empty workspace.
+    readonly property bool menuFocus: menu !== "" && !inputPanel
+    WlrLayershell.keyboardFocus: menuFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    Shortcut {
+        sequence: "Escape"
+        enabled: panel.menuFocus
+        onActivated: panel.dismiss()
+    }
     // Stevia's OSK sits on the Top layer; while typing — or whenever
     // the OSK is up, e.g. the dock bar alone is shown over an app's
     // field — this panel must not float above it on Overlay, or the
@@ -199,6 +223,7 @@ PanelWindow {
     IpcHandler {
         target: "tablet"
         function reveal(): void { panel.showChrome() }
+        function search(): void { panel.toggle("Search") }
         function apps(): void { panel.toggle("Apps") }
         function settings(): void { panel.toggle("Settings") }
         function overview(): void { panel.toggle("Overview") }
@@ -219,10 +244,10 @@ PanelWindow {
     }
     Rectangle {
         id: popup
-        y: panel.inputPanel ? parent.height - height - panel.bottomInset : 0
-        x: panel.menu === "Levels" ? Math.round((panel.width - width) / 2) : panel.leftPanel ? 0 : panel.width - width
+        y: panel.menu === "Search" ? Math.round(parent.height * 0.12) : panel.inputPanel ? parent.height - height - panel.bottomInset : 0
+        x: (panel.menu === "Levels" || panel.menu === "Search") ? Math.round((panel.width - width) / 2) : panel.leftPanel ? 0 : panel.width - width
         width: panel.menu ? panel.menuWidth : 0
-        height: !panel.menu ? 0 : panel.menu === "Levels" ? 2 * panel.barHeight + 2 : panel.inputPanel ? panel.panelHeight
+        height: !panel.menu ? 0 : panel.menu === "Search" ? Math.min(panel.panelHeight, 50 + 42 * (page.item?.query ? Math.max(1, page.item.matches.length) : 0)) : panel.menu === "Levels" ? 2 * panel.barHeight + 2 : panel.inputPanel ? panel.panelHeight
             : Math.max(0, Math.min(parent.height - 88, panel.leftPanel ? parent.height : panel.panelHeight))
         visible: panel.menu !== ""
         color: panel.paletteData.bg

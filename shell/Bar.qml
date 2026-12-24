@@ -7,31 +7,34 @@ import Quickshell.Services.UPower
 Item {
     id: toolbar
     readonly property bool stacked: devices.units * devices.unit > gap.width
-    implicitHeight: stacked ? 96 : 48
+    readonly property int rowHeight: panel.rowHeight
+    implicitHeight: rowHeight * (stacked ? 2 : 1)
     DeviceBar {
         id: devices
         unit: strip.unit
         compact: strip.compact
-        x: Math.round(toolbar.stacked ? (toolbar.width - width) / 2 : gap.x + (gap.width - width) / 2)
-        y: toolbar.stacked ? 48 : 0
+        // Balance against the screen, not the asymmetric workspace and clock groups.
+        readonly property int centerX: Math.round((toolbar.width - width) / 2)
+        x: toolbar.stacked ? centerX : Math.max(gap.x, Math.min(centerX, gap.x + gap.width - width))
+        y: toolbar.stacked ? toolbar.rowHeight : 0
     }
     Row {
     id: strip
-    width: parent.width; height: 48
+    width: parent.width; height: toolbar.rowHeight
     // Stack readouts inside their buttons before sacrificing touch area.
     // Use the uncompressed count for the breakpoint to avoid a binding loop.
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
-    readonly property int fixedUnits: lanEnabled ? 6 : 5 // includes overview
-    readonly property bool compact: width < 48 * (5 + fixedUnits + 3 + devices.normalUnits)
+    readonly property int fixedUnits: (lanEnabled ? 6 : 5) - (panel.virtualInput ? 0 : 2) // includes overview
+    readonly property bool compact: width < toolbar.rowHeight * (panel.workspaceCount + fixedUnits + 3 + devices.normalUnits)
     readonly property int clockUnits: compact ? 1 : 3
     readonly property int controlUnits: fixedUnits + clockUnits
-    readonly property int unit: Math.max(48, Math.min(56, Math.floor(width / (5 + devices.units + controlUnits))))
+    readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + devices.units + controlUnits))))
     readonly property int controlsWidth: controlUnits * unit
     property bool keyboardDisabled: false
     Process {
         id: keyboardMode
-        command: panel.settings.commands.keyboardMode
-        running: true
+        command: panel.settings.commands.keyboardMode ?? []
+        running: panel.virtualInput
         stdout: StdioCollector { onStreamFinished: strip.keyboardDisabled = text.trim() === "disabled" }
     }
     property bool lanOn: false
@@ -58,7 +61,7 @@ Item {
         height: strip.height
         orientation: ListView.Horizontal
         clip: true
-        model: 5
+        model: panel.workspaceCount
         currentIndex: (I3.focusedWorkspace?.num ?? 1) - 1
         delegate: Key {
             required property int index
@@ -73,6 +76,7 @@ Item {
     }
     Item { id: gap; width: Math.max(0, strip.width - spaces.width - strip.controlsWidth); height: 1 }
     Button {
+        visible: panel.virtualInput
         label: "󰟸"; page: "Touchpad"; size: 22
         selected: panel.menu === "Touchpad" || panel.menu === "Keys"
         accessibleLabel: "Touchpad; hold for editing keys"
@@ -87,6 +91,7 @@ Item {
         onHeld: panel.run("lanmouseCycle")
     }
     Button {
+        visible: panel.virtualInput
         label: strip.keyboardDisabled ? "󰌐" : "󰌌"; size: 24
         selected: panel.oskVisible
         accessibleLabel: (panel.oskVisible ? "Hide" : "Show") + " keyboard; hold to "

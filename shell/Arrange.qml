@@ -152,7 +152,11 @@ Item {
         if (valid && !mode) selectedId = windowAt(point)?.id === id ? id ?? 0 : 0
         let command = ""
         if (valid && mode === "move" && canMove(windows.find(win => win.id === id))) {
-            if (drop >= 1 && drop <= 5) command = "[con_id=" + id + "] move container to workspace number " + drop
+            // With a layer holding keyboard focus Sway can follow a moved
+            // container. Arrange is a send-only gesture: stay on its source.
+            if (drop >= 1 && drop <= panel.workspaceCount)
+                command = "[con_id=" + id + "] move container to workspace number " + drop
+                    + "; workspace --no-auto-back-and-forth number " + g.num
             else if (edge && allowEdges) command = "[con_id=" + id + "] move " + edge
             else if (canMove(windows.find(win => win.id === swapId)))
                 command = "[con_id=" + id + "] swap container with con_id " + swapId
@@ -356,18 +360,20 @@ Item {
         height: 48
         spacing: 4
         Repeater {
-            model: 5
+            model: panel.workspaceCount
             delegate: Key {
                 required property int index
                 readonly property int num: index + 1
-                width: (targets.width - targets.spacing * 4) / 5
+                width: (targets.width - targets.spacing * (panel.workspaceCount - 1)) / panel.workspaceCount
                 height: targets.height
                 label: String(num)
                 accessibleLabel: "Workspace " + num
                 selected: arrange.active?.num === num || arrange.drop === num
                 border.width: arrange.drop === num ? 3 : 0
                 border.color: panel.paletteData.fg
-                onActivated: if (arrange.active?.num !== num) panel.sway("workspace number " + num)
+                onActivated: if (arrange.active?.num !== num) {
+                    panel.run("workspace", ["switch", String(num)], true)
+                }
             }
         }
     }

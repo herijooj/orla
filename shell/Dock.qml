@@ -9,6 +9,19 @@ Rectangle {
     radius: 22
     width: Math.min(panel.width - 24, 144 + groups.length * 64)
     property int dropIndex: -1
+    property var sessionOrder: []
+    function moveItem(from, to) {
+        if (to < 0 || from === to || !groups[from] || !groups[to]) return
+        // Running-only apps may move without becoming permanent favorites.
+        const keys = groups.map(group => group.key)
+        const source = keys[from]
+        const pinned = keys.filter(key => panel.favorites.includes(key))
+        keys.splice(to, 0, keys.splice(from, 1)[0])
+        sessionOrder = keys
+        if (!pinned.includes(source)) return
+        const after = keys.filter(key => pinned.includes(key)).indexOf(source)
+        if (pinned[after] !== source) panel.reorderFavorite(source, pinned[after])
+    }
     readonly property var groups: {
         const apps = DesktopEntries.applications.values
         const items = new Map()
@@ -22,7 +35,13 @@ Rectangle {
             if (!items.has(id)) items.set(id, {app, windows: []})
             items.get(id).windows.push(win)
         }
-        return Array.from(items.values())
+        const result = []
+        for (const key of sessionOrder) {
+            if (items.has(key)) result.push(Object.assign({key}, items.get(key)))
+            items.delete(key)
+        }
+        for (const [key, group] of items) result.push(Object.assign({key}, group))
+        return result
     }
     Key {
         x: 8; anchors.verticalCenter: parent.verticalCenter
@@ -120,39 +139,53 @@ Rectangle {
                 property bool moved: false
                 property bool pinGesture: false
                 property point origin
-                preventStealing: sorting
+                // A real pointer drags immediately. A synthesized touch must
+                // still be able to scroll an overflowing dock before the hold.
+                property bool directDrag: false
+                preventStealing: directDrag || sorting
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 pressAndHoldInterval: 650
                 onPressedChanged: panel.holdChrome(pressed)
-                onPressAndHold: mouse => {
-                    if (!task.app?.id) return
+                onPressed: mouse => {
+                    directDrag = mouse.source === Qt.MouseEventNotSynthesized
                     origin = Qt.point(mouse.x, mouse.y)
                     moved = false
                     pinGesture = false
-                    sorting = true
+                    sorting = false
+                }
+                onPressAndHold: mouse => {
+                    if (mouse.button === Qt.LeftButton && task.app?.id && !moved) sorting = true
                 }
                 onPositionChanged: mouse => {
-                    if (!sorting) return
+                    if (!(mouse.buttons & Qt.LeftButton) || (!sorting && !directDrag)) return
                     const dx = mouse.x - origin.x, dy = mouse.y - origin.y
-                    if (Math.hypot(dx, dy) > 12) moved = true
+                    if (Math.hypot(dx, dy) > (directDrag ? 7 : 12)) {
+                        moved = true
+                        sorting = true
+                    }
                     if (!moved) return
-                    pinGesture = dy < -44 && Math.abs(dx) < 40
+                    pinGesture = !!task.app?.id && dy < -44 && Math.abs(dx) < 40
                     tray.dropIndex = -1
-                    if (pinGesture || !panel.favorites.includes(task.app.id)) return
+                    if (pinGesture) return
                     const point = mapToItem(tasks.contentItem, mouse.x, mouse.y)
-                    const dest = tasks.indexAt(point.x, point.y)
-                    tray.dropIndex = panel.favorites.includes(tray.groups[dest]?.app?.id) ? dest : -1
+                    tray.dropIndex = tasks.indexAt(point.x, point.y)
                 }
                 onCanceled: { sorting = false; tray.dropIndex = -1 }
                 onReleased: {
                     if (!sorting) return
-                    const target = tray.groups[tray.dropIndex]?.app?.id
+                    const target = tray.dropIndex
                     tray.dropIndex = -1
                     sorting = false
                     if (pinGesture) panel.toggleFavorite(task.app.id)
                     else if (!moved) task.launchAnother()
-                    else if (target) panel.reorderFavorite(task.app.id, target)
+                    else tray.moveItem(task.index, target)
                 }
-                onClicked: task.open()
+                onClicked: mouse => {
+                    if (moved) return
+                    if (mouse.button === Qt.RightButton) {
+                        if (task.app?.id) panel.toggleFavorite(task.app.id)
+                    } else task.open()
+                }
             }
         }
     }

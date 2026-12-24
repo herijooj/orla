@@ -34,8 +34,9 @@ Rectangle {
     MouseArea {
         id: touch
         anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         pressAndHoldInterval: 650
         onPressAndHold: key.held()
-        onClicked: key.activated()
+        onClicked: mouse => mouse.button === Qt.RightButton ? key.held() : key.activated()
     }
 }

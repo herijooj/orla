@@ -84,6 +84,14 @@ The user service follows `sway-session.target`. If you manage Sway with Home Man
 
 On NixOS you can also import `inputs.orla.nixosModules.default` and set `programs.orla.enable = true;` **at the system level** to enable Sway, dconf, UPower, IIO and swaylock PAM support. This doesn't install the user shell by itself. Configure audio, networking, Bluetooth and hardware permissions on your host. Suspend, power profiles and sensor features depend on system support. The Home Manager module uses your `pkgs`; compare its versions with `flake.lock` if the Stevia patches fail.
 
+### Layout and input
+
+Settings are independent: `"rowHeight": 36` makes the bar compact, `"virtualInput": false` hides the virtual keyboard and touchpad buttons, and `"workspaceCount": 10, "extraWorkspaces": true` shows ten numbered slots plus additional active workspaces. None of these settings disables mouse, keyboard or touch input. The bar and dock appear together during search, on empty workspaces, or when revealed from the top-left corner. Escape closes menus without forwarding the key to the focused app. The default remains five workspaces and touch controls. Use a workspace command that supports your chosen range; the bundled tablet helper targets five.
+
+On any device, drag a dock icon sideways with the mouse without waiting. Right-click an app to pin or unpin it. The relative order of pinned apps survives a restart; moving running apps does not pin them. On the same device, touch uses hold-and-drag so you can still swipe to scroll.
+
+Bind a Super tap to `orla ipc call tablet search` for a focused search field. Type a name, use ↑/↓ to select, Enter to launch, or Escape to cancel. Search includes pinned and running applications. The separate `overview` and `apps` calls still open the window overview and app drawer.
+
 ### Optional keyboard shortcuts
 
 The shell doesn't change your bindings. With `orla` on your path, you can add these to your Sway configuration. Replace conflicting bindings first.
@@ -127,7 +135,7 @@ make check    # flake checks
 make dev      # current QML on your active display
 ```
 
-`make deploy` calls your own executable `$ORLA_DEPLOY` or `~/.config/orla/deploy`, passing the absolute checkout path. There is no built-in server, personal network, SSH key or deployment target.
+`make deploy` calls your own executable `$ORLA_DEPLOY` or `~/.config/orla/deploy`, passing the absolute checkout path. There is no built-in server, personal network, SSH key or deployment target. Optional `make deploy-<target>`, `make status` and `make release` pass `--deploy-<target>`, `--status` or `--release` before the checkout path. Use these only with a hook that supports them. The hook decides what to activate or publish.
 
 See [design notes](docs/DESIGN.md), [the roadmap](docs/ROADMAP.md) and [the code map](CONTRIBUTING.md). No screenshots of a private desktop are required to contribute.
 

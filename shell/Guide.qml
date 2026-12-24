@@ -10,8 +10,8 @@ Item {
         model: [
             { gap: true, label: "Apps", hint: "Tap to open or close the drawer" },
             { label: "Dock icon", hint: "Tap to open or cycle windows; hold and release for a new window when supported" },
-            { label: "Reorder dock", hint: "Hold a pinned icon and drag onto another pinned icon" },
-            { label: "Pin / unpin", hint: "Hold a dock icon, drag straight up, then release" },
+            { label: "Reorder dock", hint: "Drag with a mouse, or hold then drag by touch. Pinned apps remember their order" },
+            { label: "Pin / unpin", hint: "Right-click, or hold an icon and drag straight up" },
             { label: "Drawer app", hint: "Hold to pin, or drag onto another app to group" },
             { label: "Reorder apps", hint: "Drop at an edge or tap two apps in Edit" },
             { gap: true, label: "Workspace number", hint: "Tap to switch; hold to move the window there" },
@@ -20,10 +20,10 @@ Item {
             { gap: true, label: "List", hint: "Tap on a workspace to see its windows, including hidden ones" },
             { label: "Window row", hint: "Tap to focus; tap Close, then Confirm to close" },
             { label: "Cancel close", hint: "Tap Cancel instead of Confirm" },
-            { gap: true, label: "Keyboard", hint: "Tap to show or hide; hold to toggle automatic opening" },
-            { label: "Touchpad", hint: "Tap for the pointer or hold for editing keys. Slide on the pad to move; tap to click" },
-            { label: "Drag / Release", hint: "Tap Drag, move the pointer, then tap Release to drop" },
-            { label: "Letter", hint: "Hold for accents on supported layouts" },
+            { virtual: true, gap: true, label: "Keyboard", hint: "Tap to show or hide; hold to toggle automatic opening" },
+            { virtual: true, label: "Touchpad", hint: "Tap for the pointer or hold for editing keys. Slide on the pad to move; tap to click" },
+            { virtual: true, label: "Drag / Release", hint: "Tap Drag, move the pointer, then tap Release to drop" },
+            { virtual: true, label: "Letter", hint: "Hold for accents on supported layouts" },
             { gap: true, label: "×", hint: "Hold to close the focused window" },
             { gap: true, label: "Expand", hint: "Tap to expand the focused window or restore the layout" },
             { label: "Arrange", hint: "Tap the tiled button beside Expand. Select a window, then tap Focus to return to it" },
@@ -39,7 +39,7 @@ Item {
             { gap: true, label: "Reveal controls", hint: "Touch the top-left corner" },
             { label: "Hide controls", hint: "Tap outside or wait; controls stay visible on empty desktops" },
             { label: "Log out", hint: "Clock → power → Log out" }
-        ]
+        ].filter(item => !item.virtual || panel.virtualInput)
         delegate: Row {
             required property var modelData
             width: ListView.view.width

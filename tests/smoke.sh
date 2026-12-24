@@ -9,7 +9,7 @@ mkdir -m700 "$XDG_RUNTIME_DIR"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman QT_QUICK_BACKEND=software GIO_USE_VFS=local
 printf 'output * mode 1536x1024\nxwayland disable\nseat seat0 fallback true\n' > "$work/sway.conf"
 mkdir -p "$XDG_DATA_HOME/applications" "$XDG_STATE_HOME"
-for app in Alpha Beta; do
+for app in Alpha Beta Gamma; do
   printf '[Desktop Entry]\nType=Application\nName=Orla %s\nExec=true\n' "$app" > "$XDG_DATA_HOME/applications/orla-$app.desktop"
 done
 orla init
@@ -36,12 +36,14 @@ mv test.qml Apps.qml
 # all actions still enter through the isolated compositor's seat.
 awk '/id: arrange$/ {print; print "    readonly property var smokeCanvas: canvas"; print "    readonly property var smokeTargets: targets"; next}1' Arrange.qml > test.qml
 mv test.qml Arrange.qml
-awk '/id: toolbar$/ {print; print "    readonly property var smokeButtons: [arrangeButton, expandButton]"; next}1' Bar.qml > test.qml
+awk '/id: toolbar$/ {print; print "    readonly property var smokeButtons: [arrangeButton, expandButton, devices]"; next}1' Bar.qml > test.qml
 mv test.qml Bar.qml
-awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}1' shell.qml > test.qml
+awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}
+     /readonly property bool oskVisible:/ {print "    property bool oskVisible: false"; next}1' shell.qml > test.qml
 mv test.qml shell.qml
 cat > probe.qml.inc <<'QML'
         function open(name: string): void { panel.toggle(name) }
+        function pinTest(id: string): void { panel.toggleFavorite(id) }
         function keyboard(visible: bool): void { panel.oskVisible = visible }
         function folderTest(): string {
             const d = page.item
@@ -76,7 +78,7 @@ cat > probe.qml.inc <<'QML'
         function probe(): string {
             const o = panel.menu === "Overview" ? page.item : null
             const cells = []
-            if (o) for (let i = 0; i < 6; ++i) {
+            if (o) for (let i = 0; i <= panel.workspaceCount; ++i) {
                 const p = o.mapToItem(panel.contentItem, o.cellX(i), o.cellY(i))
                 cells.push({ x: Math.round(p.x + o.cellWidth / 2), y: Math.round(panel.topHeight + p.y + o.cellHeight / 2),
                     right: Math.round(p.x + o.cellWidth), top: Math.round(panel.topHeight + p.y) })
@@ -101,7 +103,9 @@ cat > probe.qml.inc <<'QML'
                 return [Math.round(p.x), Math.round(p.y)]
             })
             return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
-                arrangeButton: centers[0], expand: centers[1], unit: buttons[0].width, fullscreen: panel.isFullscreen,
+                favorites: panel.favorites, tasks: dock.groups.map(group => group.key), dropIndex: dock.dropIndex,
+                hits: panel.menu === 'Search' ? page.item?.matches.length : null,
+                arrangeButton: centers[0], expand: centers[1], devicesX: centers[2][0], unit: buttons[0].width, fullscreen: panel.isFullscreen,
                 arrange: a ? { selected: a.selectedId, busy: a.busy, gesture: !!a.gesture, mode: a.mode, drop: a.drop,
                     edge: a.edge, edges: canvas ? { up: point(canvas, canvas.width / 2, 20),
                         left: point(canvas, 20, canvas.height / 2) } : null,
@@ -198,7 +202,7 @@ overview(){ ipc overview; sleep .3; expect '.menu=="Overview" and (.cells|length
 expect '.reveal==1750 and .bg=="#101010" and .tree>0 and (.ws|length)==5'
 alacritty --title survivor -e sleep 180 > "$HOME/survivor.log" 2>&1 &
 expect '.ws[0].windows[0].title=="survivor"'
-for width in 1536 1024; do
+for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   if [[ $width == 1024 ]]; then swaymsg -s "$SWAYSOCK" 'output HEADLESS-1 transform 90' >/dev/null; fi
   for page in Overview Arrange Settings Levels ConnectionsPanel Audio Guide Tools Power Touchpad Windows Keys; do
     ipc open "$page"
@@ -342,6 +346,69 @@ for width in 1536 1024; do
   expect '([.ws[].windows[].title]==["survivor"]) and .ws[0].active'
   echo "$width: nested split resize passed"
 done
+# The same physical pointer and keyboard must work alongside virtual input.
+sway 'output HEADLESS-1 transform normal' >/dev/null
+profile="$XDG_CONFIG_HOME/orla/settings.json"
+for count in 5 10; do
+kill "$shell"; wait "$shell" || true
+height=48; if [[ $count == 10 ]]; then height=36; fi
+jq --argjson n "$count" --argjson h "$height" '.virtualInput=($n==5) | .rowHeight=$h | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
+mv "$profile.new" "$profile"
+orla >> "$HOME/orla.log" 2>&1 & shell=$!
+expect ".top==0 and .drawer==null and (.ws|length)==$count and .ws[0].windows[0].title==\"survivor\""
+for page in Overview Arrange Apps Settings Levels ConnectionsPanel Audio Tools Power Windows; do
+  ipc open "$page"
+  expect ".menu==\"$page\" and .loaded and .top==$height and .drawer!=null and .devicesX==(.width/2)"
+  wtype -s 100 -k Escape -s 100
+  expect '.menu=="" and .top==0 and .drawer==null'
+done
+for name in Alpha Beta Gamma; do ipc pinTest "orla-$name"; done
+ipc search
+expect '.menu=="Search" and .hits==0 and .drawer!=null and .tasks[:3]==["orla-Alpha","orla-Beta","orla-Gamma"]'
+# Drag a pin immediately, before the tablet hold delay. A drag must not launch.
+read -r dx dy < <(jq -r '.drawer | @tsv' <<<"$state")
+cursor set "$((dx+64))" "$dy"
+printf 'drag\n' >&"${PAD[1]}"
+sleep .08
+printf 'move 128 0\n' >&"${PAD[1]}"
+expect '.dropIndex==2'
+printf 'drag\n' >&"${PAD[1]}"
+expect '.menu=="Search" and .favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.favorites'
+kill "$shell"; wait "$shell" || true
+orla >> "$HOME/orla.log" 2>&1 & shell=$!
+expect '.favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.favorites'
+echo "$count workspaces: three pins, immediate drag and persisted order passed"
+ipc search; expect '.menu=="Search" and .hits==0'
+# Reposition the running terminal without adding it to the saved pins.
+cursor set "$((dx+256))" "$dy"
+printf 'drag\n' >&"${PAD[1]}"
+sleep .08
+printf 'move -192 0\n' >&"${PAD[1]}"
+expect '.dropIndex==0'
+printf 'drag\n' >&"${PAD[1]}"
+expect '.tasks[0]=="Alacritty" and .favorites==["orla-Beta","orla-Gamma","orla-Alpha"]'
+cursor press button3; cursor release button3
+expect '.favorites[-1]=="Alacritty"'
+cursor press button3; cursor release button3
+expect '.menu=="Search" and (.favorites|length)==3'
+echo "$count workspaces: running task drag and right-click pin/unpin passed"
+wtype 'orla beta' -s 250 -k Return -s 150
+expect '.menu==""'
+grep -qx orla-Beta "$HOME/launched"
+rm "$HOME/launched"
+ipc search; expect '.menu=="Search"'
+wtype -s 100 'orla ' -s 150 -k Down -s 100 -k Return -s 150
+expect '.menu==""'
+grep -qx orla-Beta "$HOME/launched"
+ipc search; expect '.menu=="Search"'; wtype -s 100 -k Escape -s 100; expect '.menu==""'
+ipc overview; expect ".menu==\"Overview\" and (.cells|length)==$((count+1)) and .cells[$count].y<1024"
+for name in Alpha Beta Gamma; do ipc pinTest "orla-$name"; done
+expect '.favorites==[]'
+echo "$count workspaces: centered controls, auto-hide, dock, search, launch and panel Escape passed"
+done
+sway 'workspace number 11' >/dev/null
+expect '.ws[10].active and (.cells|length)==12'
+echo 'Additional workspace passed'
 if grep -E '(ERROR|CRITICAL).*qml|ReferenceError|TypeError|SyntaxError|Failed to load configuration|Binding loop|Invalid Sway tree|Cannot assign|is not a type' "$HOME/orla.log"; then exit 1; fi
 TEST
 then
