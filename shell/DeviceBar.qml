@@ -8,10 +8,10 @@ Row {
     readonly property var controls: (panel.settings.bar?.center ?? defaults)
         .filter((name, i, list) => list.indexOf(name) === i && names.includes(name)
             && (["brightness", "volume", "wifi", "bluetooth", "profile"].includes(name) || panel.has(name)))
-    readonly property int units: controls.length + Number(controls.includes("volume")) + Number(controls.includes("brightness"))
-    // Writable: the toolbar binds this to its shared unit so strip and
-    // device tiles shrink together and stay on one row when narrow.
-    property int unit: Math.max(48, Math.min(56, Math.floor(panel.width / Math.max(1, units))))
+    required property int unit
+    required property bool compact
+    readonly property int normalUnits: controls.length + Number(controls.includes("volume")) + Number(controls.includes("brightness"))
+    readonly property int units: compact ? controls.length : normalUnits
     readonly property bool combinedTheme: panel.has("night") && !controls.includes("night")
     readonly property var icons: ({
         wifi: hw.wifiIcon, profile: hw.profileIcon,
@@ -32,7 +32,7 @@ Row {
             id: slot
             required property string modelData
             readonly property bool level: modelData === "brightness" || modelData === "volume"
-            height: 48; width: row.unit * (level ? 2 : 1)
+            height: 48; width: row.unit * (level && !row.compact ? 2 : 1)
             sourceComponent: level ? slider : toggle
             Component {
                 id: slider

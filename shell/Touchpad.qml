@@ -46,15 +46,15 @@ Item {
         id: controls
         anchors.bottom: parent.bottom
         component Control: Key { width: pad.width / 7; enabled: pointer.running; muted: !enabled }
-        Control { label: "Left click"; onActivated: pointer.write("left\n") }
-        Control { label: "Right click"; onActivated: pointer.write("right\n") }
+        Control { label: "Left"; accessibleLabel: "Left click"; onActivated: pointer.write("left\n") }
+        Control { label: "Right"; accessibleLabel: "Right click"; onActivated: pointer.write("right\n") }
         Control {
             label: pad.dragging ? "Release" : "Drag"
             selected: pad.dragging
             onActivated: { pointer.write("drag\n"); pad.dragging = !pad.dragging }
         }
-        Control { label: "Scroll ↑"; onActivated: pointer.write("scroll -1\n") }
-        Control { label: "Scroll ↓"; onActivated: pointer.write("scroll 1\n") }
+        Control { label: "↑"; size: 24; accessibleLabel: "Scroll up"; onActivated: pointer.write("scroll -1\n") }
+        Control { label: "↓"; size: 24; accessibleLabel: "Scroll down"; onActivated: pointer.write("scroll 1\n") }
         Control { label: "Precision"; selected: pad.precise; onActivated: pad.precise = !pad.precise }
         Control { label: "Done"; enabled: true; onActivated: panel.menu = "" }
     }

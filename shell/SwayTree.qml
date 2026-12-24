@@ -12,7 +12,7 @@ Item {
     property bool empty: false
     property double expandedId: 0
     property bool pending: false
-    readonly property bool overviewOpen: panel.menu === "Overview"
+    readonly property bool layoutOpen: panel.menu === "Overview" || panel.menu === "Arrange"
 
     function emptyRect() { return { x: 0, y: 0, width: 0, height: 0 } }
     function rect(value) {
@@ -88,13 +88,13 @@ Item {
             if (event.type !== "window" && event.type !== "workspace") return
             try {
                 const change = JSON.parse(event.data).change
-                if (change === "title" && panel.menu !== "Overview") return
+                if (change === "title" && !tree.layoutOpen) return
                 // Other window/workspace changes can affect focus, geometry,
                 // floating, fullscreen, or workspace membership.
                 tree.refresh()
             } catch (error) { console.warn("Invalid Sway event:", error) }
         }
     }
-    onOverviewOpenChanged: if (overviewOpen) refresh()
+    onLayoutOpenChanged: if (layoutOpen) refresh()
     Component.onCompleted: refresh()
 }

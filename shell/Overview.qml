@@ -186,17 +186,19 @@ Item {
                             border.color: inverted ? panel.paletteData.bg : panel.paletteData.fg
                             border.width: modelData.floating && width >= 8 && height >= 8 ? 2 : 1
                             Row {
-                                anchors { left: parent.left; right: parent.right; margins: 4; verticalCenter: parent.verticalCenter }
+                                readonly property bool compact: thumbnail.width < 96
+                                anchors.centerIn: parent
+                                width: compact ? 16 : thumbnail.width - 8
                                 spacing: 4
                                 Image {
                                     id: appIcon
-                                    visible: parent.width >= 16 && thumbnail.height >= 24
+                                    visible: thumbnail.width >= 24 && thumbnail.height >= 24
                                     width: visible ? 16 : 0; height: width
                                     sourceSize.width: 24; sourceSize.height: 24
                                     source: visible ? overview.icon(thumbnail.modelData) : ""
                                 }
                                 Text {
-                                    visible: width >= 16 && thumbnail.height >= 22
+                                    visible: !parent.compact && thumbnail.height >= 22
                                     width: parent.width - (appIcon.visible ? appIcon.width + parent.spacing : 0)
                                     anchors.verticalCenter: parent.verticalCenter
                                     textFormat: Text.PlainText

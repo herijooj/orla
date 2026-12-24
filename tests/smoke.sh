@@ -14,8 +14,13 @@ for app in Alpha Beta; do
 done
 orla init
 if orla init 2>/dev/null; then echo 'init overwrote user files' >&2; exit 1; fi
-# Use fixture status instead of reading the host backlight.
-printf '{"revealMs":1750,"colors":{"dark":{"bg":"#101010"}},"commands":{"status":["echo","50%%"]}}\n' > "$XDG_CONFIG_HOME/orla/settings.json"
+# Fill the toolbar enough to exercise compact portrait readouts without
+# reading the host backlight or running any real device commands.
+cat > "$XDG_CONFIG_HOME/orla/settings.json" <<'PROFILE'
+{"revealMs":1750,"colors":{"dark":{"bg":"#101010"}},"commands":{
+  "status":["echo","50%"],"rotation":["true"],"caffeine":["true"],"theme":["true"],
+  "dnd":["true"],"lanmouseToggle":["true"],"lanmouseStatus":["true"]}}
+PROFILE
 # Include new components even before Git-based flakes pick them up.
 cp -R "$(dirname "$0")/../shell/." "$XDG_CONFIG_HOME/orla/shell/"
 cd "$XDG_CONFIG_HOME/orla/shell"
@@ -27,8 +32,17 @@ awk '/accessibleLabel: "Applications"$/ {print; print "        objectName: \"smo
 mv test.qml Dock.qml
 awk '/id: drawer$/ {print; print "    property alias smokeField: field.text"; next}1' Apps.qml > test.qml
 mv test.qml Apps.qml
+# IDs are private to their QML component. Expose geometry only in this copy;
+# all actions still enter through the isolated compositor's seat.
+awk '/id: arrange$/ {print; print "    readonly property var smokeCanvas: canvas"; print "    readonly property var smokeTargets: targets"; next}1' Arrange.qml > test.qml
+mv test.qml Arrange.qml
+awk '/id: toolbar$/ {print; print "    readonly property var smokeButtons: [arrangeButton, expandButton]"; next}1' Bar.qml > test.qml
+mv test.qml Bar.qml
+awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}1' shell.qml > test.qml
+mv test.qml shell.qml
 cat > probe.qml.inc <<'QML'
         function open(name: string): void { panel.toggle(name) }
+        function keyboard(visible: bool): void { panel.oskVisible = visible }
         function folderTest(): string {
             const d = page.item
             d.smokeField = "Orla Alpha"
@@ -70,7 +84,30 @@ cat > probe.qml.inc <<'QML'
             const connection = panel.menu === "ConnectionsPanel" ? page.item : null
             const tabs = connection?.smokeTabs
             const drawer = dock.children.find(item => item.objectName === "smokeDrawerButton")
+            const a = panel.menu === "Arrange" ? page.item : null
+            const canvas = a?.smokeCanvas
+            const targets = a?.smokeTargets
+            const awindows = canvas ? a.windows.map(win => {
+                const r = a.area(win.rect)
+                return { id: win.id, point: point(canvas, r.x + r.width / 2, r.y + r.height / 2) }
+            }) : []
+            const lines = canvas ? a.dividers.map(line => {
+                const r = a.area(line)
+                return { axis: line.axis, point: point(canvas, r.x + r.width / 2, r.y + r.height / 2) }
+            }) : []
+            const buttons = panel.statusBar.smokeBar.smokeButtons
+            const centers = buttons.map(b => {
+                const p = b.mapToItem(panel.statusBar.contentItem, b.width / 2, b.height / 2)
+                return [Math.round(p.x), Math.round(p.y)]
+            })
             return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
+                arrangeButton: centers[0], expand: centers[1], unit: buttons[0].width, fullscreen: panel.isFullscreen,
+                arrange: a ? { selected: a.selectedId, busy: a.busy, gesture: !!a.gesture, mode: a.mode, drop: a.drop,
+                    edge: a.edge, edges: canvas ? { up: point(canvas, canvas.width / 2, 20),
+                        left: point(canvas, 20, canvas.height / 2) } : null,
+                    swap: a.swapId, windows: awindows, lines,
+                    targets: targets.children.filter(child => child.num !== undefined).map(child => ({ num: child.num,
+                        point: point(child, child.width / 2, child.height / 2) })) } : null,
                 peeking: panel.peeking, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
@@ -96,7 +133,7 @@ cat > "$work/dbus.conf" <<'DBUS'
   </policy>
 </busconfig>
 DBUS
-if ! timeout 60 dbus-run-session --config-file="$work/dbus.conf" -- bash -eu -o pipefail <<'TEST'
+if ! timeout 120 dbus-run-session --config-file="$work/dbus.conf" -- bash -eu -o pipefail <<'TEST'
 # Wi-Fi enables scanning on load; route all device D-Bus clients to the test bus.
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 sway -c "$HOME/sway.conf" > "$HOME/sway.log" 2>&1 & sw=$!
@@ -120,9 +157,33 @@ expect(){
   done
   echo "Expected $1; got $state" >&2; exit 1
 }
-cursor(){ swaymsg -s "$SWAYSOCK" "seat seat0 cursor $*" >/dev/null; }
+sway(){ swaymsg -s "$SWAYSOCK" "$@"; }
+# Inspect Sway itself, rather than relying on the shell's cached projection.
+expect_tree(){
+  local tree
+  for i in {1..45}; do
+    tree=$(sway -rt get_tree)
+    if jq -e "$1" <<<"$tree" >/dev/null 2>&1; then return; fi
+    sleep .1
+  done
+  echo "Expected Sway tree: $1" >&2
+  jq -c '[.. | objects | select(.app_id? == "Alacritty") | {id,name,rect,focused}]' <<<"$tree" >&2
+  exit 1
+}
+cursor(){ sway "seat seat0 cursor $*" >/dev/null; }
 center(){ cursor set "$(jq -r ".cells[$1].x" <<<"$state")" "$(jq -r ".cells[$1].y" <<<"$state")"; }
 tap(){ cursor press button1; cursor release button1; }
+# Wait for Qt to observe both ends of each virtual-pointer gesture.
+drag_at(){
+  local x1=$1 y1=$2 x2=$3 y2=$4 condition=$5
+  cursor set "$x1" "$y1"
+  printf 'drag\n' >&"${PAD[1]}"
+  expect '.arrange.gesture'
+  printf 'move %d %d\n' "$((x2-x1))" "$((y2-y1))" >&"${PAD[1]}"
+  expect "$condition"
+  printf 'drag\n' >&"${PAD[1]}"
+  expect '(.arrange.gesture|not)'
+}
 tap_at(){
   local x y
   read -r x y < <(jq -er "$1 | @tsv" <<<"$state")
@@ -131,15 +192,15 @@ tap_at(){
 expect_page(){
   local metrics='.metrics|not'
   if [[ $1 == Settings ]]; then metrics='.metrics and .metricsLoaded'; fi
-  expect ".width==$width and .menu==\"$1\" and .loaded and .centered and .top==48 and ($metrics)"
+  expect ".width==$width and .menu==\"$1\" and .loaded and .centered and .top==48 and .unit>=48 and ($metrics)"
 }
 overview(){ ipc overview; sleep .3; expect '.menu=="Overview" and (.cells|length)==6'; }
 expect '.reveal==1750 and .bg=="#101010" and .tree>0 and (.ws|length)==5'
-alacritty --title survivor -e sleep 65 > "$HOME/survivor.log" 2>&1 &
+alacritty --title survivor -e sleep 180 > "$HOME/survivor.log" 2>&1 &
 expect '.ws[0].windows[0].title=="survivor"'
 for width in 1536 1024; do
   if [[ $width == 1024 ]]; then swaymsg -s "$SWAYSOCK" 'output HEADLESS-1 transform 90' >/dev/null; fi
-  for page in Overview Settings Levels ConnectionsPanel Audio Guide Tools Power Touchpad Windows Keys; do
+  for page in Overview Arrange Settings Levels ConnectionsPanel Audio Guide Tools Power Touchpad Windows Keys; do
     ipc open "$page"
     expect_page "$page"
     if [[ $page == ConnectionsPanel ]]; then
@@ -172,7 +233,7 @@ for width in 1536 1024; do
   overview
   center 1; tap
   expect '.menu=="" and .ws[1].active and (.ws[1].windows|length)==0'
-  alacritty --title target -e sleep 65 > "$HOME/target.log" 2>&1 &
+  alacritty --title target -e sleep 180 > "$HOME/target.log" 2>&1 &
   expect '.ws[1].windows[0].title=="target"'
   target=$(jq '.ws[1].windows[0].id' <<<"$state")
   overview
@@ -195,6 +256,91 @@ for width in 1536 1024; do
   # The bar toggle is the overview's only explicit dismiss control.
   cursor set 24 24; tap; expect '.menu==""'
   echo "$width: switch, focus, drag, confirm close, toggle passed"
+
+  # Check the two toolbar actions independently with real tiled clients.
+  alacritty --title arrange-peer -e sleep 180 > "$HOME/arrange-peer.log" 2>&1 &
+  expect '([.ws[0].windows[].title] | sort)==["arrange-peer","survivor"]'
+  survivor=$(jq -r '.ws[0].windows[] | select(.title=="survivor") | .id' <<<"$state")
+  peer=$(jq -r '.ws[0].windows[] | select(.title=="arrange-peer") | .id' <<<"$state")
+  cursor set 24 8; tap; expect '.drawer!=null and .top==48'
+  tap_at '.expand'; expect '.fullscreen and .menu==""'
+  # Top-layer surfaces can report visible but be hidden behind fullscreen.
+  # Simulate the keyboard signal and prove the dock actually receives taps.
+  ipc keyboard true
+  cursor set 24 8; tap; expect '.fullscreen and .drawer!=null'
+  tap_at '.drawer'; expect_page Apps
+  tap_at '.drawer'; expect '.fullscreen and .menu==""'
+  ipc keyboard false
+  ipc dismiss; cursor set 24 8; tap; expect '.drawer!=null'
+  tap_at '.expand'; expect '(.fullscreen|not) and .menu==""'
+  cursor set 24 8; tap; expect '.drawer!=null'
+  tap_at '.arrangeButton'; expect '.menu=="Arrange" and .loaded and (.fullscreen|not)'
+  expect '.menu=="Arrange" and (.arrange.busy|not) and (.arrange.windows|length)==2 and (.arrange.lines|length)>0 and (.arrange.targets|length)==5'
+  expect_tree "[.. | objects | select(.id? == $survivor or .id? == $peer) | .fullscreen_mode] | length==2 and all(.==0)"
+
+  # Selection is local to the page; tapping must not focus/swap a Sway view.
+  tap_at ".arrange.windows[] | select(.id==$survivor) | .point"
+  expect ".arrange.selected==$survivor"
+  expect_tree "[.. | objects | select(.id? == $survivor) | .focused] == [false]"
+
+  read -r x1 y1 < <(jq -er ".arrange.windows[] | select(.id==$survivor) | .point | @tsv" <<<"$state")
+  read -r x2 y2 < <(jq -er ".arrange.windows[] | select(.id==$peer) | .point | @tsv" <<<"$state")
+  before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $survivor or .id? == $peer) | {id,rect}] | sort_by(.id)")
+  drag_at "$x1" "$y1" "$x2" "$y2" ".arrange.mode==\"move\" and .arrange.swap==$peer"
+  expect_tree "([.. | objects | select(.id? == $survivor) | .rect][0]) == $(jq -c ".[] | select(.id==$peer) | .rect" <<<"$before") and ([.. | objects | select(.id? == $peer) | .rect][0]) == $(jq -c ".[] | select(.id==$survivor) | .rect" <<<"$before")"
+  expect '(.arrange.busy|not) and (.arrange.lines|length)>0'
+
+  # Drag the actual divider, then compare Sway's geometry, not a UI flag.
+  read -r axis x1 y1 < <(jq -er '.arrange.lines[0] | [.axis, .point[]] | @tsv' <<<"$state")
+  before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $survivor) | .rect][0]")
+  x2=$x1; y2=$y1
+  if [[ $axis == x ]]; then x2=$((x1+40)); else y2=$((y1+40)); fi
+  drag_at "$x1" "$y1" "$x2" "$y2" '.arrange.mode=="resize"'
+  expect_tree "([.. | objects | select(.id? == $survivor) | .rect][0]) != $before"
+  expect '(.arrange.busy|not) and (.arrange.windows|length)==2'
+
+  # Moving to an edge should reorient the layout on the same output.
+  edge=up; newaxis=y; layout=splitv
+  if [[ $axis == y ]]; then edge=left; newaxis=x; layout=splith; fi
+  read -r x1 y1 < <(jq -er ".arrange.windows[] | select(.id==$peer) | .point | @tsv" <<<"$state")
+  read -r x2 y2 < <(jq -er ".arrange.edges.$edge | @tsv" <<<"$state")
+  drag_at "$x1" "$y1" "$x2" "$y2" ".arrange.mode==\"move\" and .arrange.edge==\"$edge\""
+  expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==1 and .layout==\"$layout\") | .. | objects | select(.id? == $survivor or .id? == $peer)] | length==2"
+  expect "(.arrange.busy|not) and (.arrange.windows|length)==2 and ([.arrange.lines[].axis] == [\"$newaxis\"])"
+
+  read -r x1 y1 < <(jq -er ".arrange.windows[] | select(.id==$peer) | .point | @tsv" <<<"$state")
+  read -r x2 y2 < <(jq -er '.arrange.targets[] | select(.num==3) | .point | @tsv' <<<"$state")
+  drag_at "$x1" "$y1" "$x2" "$y2" '.arrange.mode=="move" and .arrange.drop==3'
+  expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==3) | .. | objects | select(.id? == $peer)] | length==1"
+  expect ".menu==\"Arrange\" and .ws[0].active and .ws[2].windows[0].id==$peer"
+  ipc dismiss
+  sway "[con_id=$peer] kill" >/dev/null
+  expect_tree "[.. | objects | select(.id? == $peer)] | length==0"
+  expect '([.ws[].windows[].title]==["survivor"]) and .ws[0].active'
+  echo "$width: Expand, Arrange, select, swap, resize, edge and workspace move passed"
+
+  # Create a nested split with a second perpendicular divider. This fixture
+  # uses Sway only for setup; the resize itself is another real pointer drag.
+  sway "[con_id=$survivor] focus, split v" >/dev/null
+  alacritty --title arrange-nested -e sleep 180 > "$HOME/arrange-nested.log" 2>&1 &
+  expect '([.ws[0].windows[].title] | sort)==["arrange-nested","survivor"]'
+  nested=$(jq -r '.ws[0].windows[] | select(.title=="arrange-nested") | .id' <<<"$state")
+  sway "[con_id=$survivor] focus, split h" >/dev/null
+  alacritty --title arrange-third -e sleep 180 > "$HOME/arrange-third.log" 2>&1 &
+  expect '([.ws[0].windows[].title] | sort)==["arrange-nested","arrange-third","survivor"]'
+  third=$(jq -r '.ws[0].windows[] | select(.title=="arrange-third") | .id' <<<"$state")
+  expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==1) | .. | objects | select(.layout? == \"splith\" and ([.. | objects | select(.id? == $survivor or .id? == $third)] | length)==2)] | length>0"
+  ipc open Arrange
+  expect '.menu=="Arrange" and .loaded and (.arrange.busy|not) and (.arrange.windows|length)==3 and ([.arrange.lines[].axis] | unique | sort)==["x","y"]'
+  read -r x1 y1 < <(jq -er '.arrange.lines[] | select(.axis=="y") | .point | @tsv' <<<"$state" | head -n1)
+  before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $nested) | .rect][0]")
+  drag_at "$x1" "$y1" "$x1" "$((y1+35))" '.arrange.mode=="resize"'
+  expect_tree "([.. | objects | select(.id? == $nested) | .rect][0]) != $before"
+  ipc dismiss
+  sway "[con_id=$nested] kill; [con_id=$third] kill" >/dev/null
+  expect_tree "[.. | objects | select(.id? == $nested or .id? == $third)] | length==0"
+  expect '([.ws[].windows[].title]==["survivor"]) and .ws[0].active'
+  echo "$width: nested split resize passed"
 done
 if grep -E '(ERROR|CRITICAL).*qml|ReferenceError|TypeError|SyntaxError|Failed to load configuration|Binding loop|Invalid Sway tree|Cannot assign|is not a type' "$HOME/orla.log"; then exit 1; fi
 TEST

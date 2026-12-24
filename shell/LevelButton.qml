@@ -12,20 +12,23 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: (volume ? "Volume " : "Brightness ") + readout.text
     Accessible.onPressAction: panel.toggle("Levels")
-    Row {
+    Grid {
+        readonly property bool compact: button.width < 80
         anchors.centerIn: parent
-        spacing: 6
+        columns: compact ? 1 : 2
+        horizontalItemAlignment: Grid.AlignHCenter
+        verticalItemAlignment: Grid.AlignVCenter
+        spacing: compact ? 0 : 6
         opacity: button.enabled ? 1 : 0.5
         Text {
             text: button.icon
-            font.family: panel.settings.mono; font.pixelSize: 22
+            font.family: panel.settings.mono; font.pixelSize: parent.compact ? 18 : 22
             color: readout.color
         }
         Text {
             id: readout
-            anchors.verticalCenter: parent.verticalCenter
             text: button.enabled ? Math.round(button.value) + "%" : "—"
-            font.family: panel.settings.mono; font.pixelSize: 15
+            font.family: panel.settings.mono; font.pixelSize: parent.compact ? 13 : 15
             color: touch.pressed ? panel.paletteData.bg : panel.paletteData.fg
         }
     }

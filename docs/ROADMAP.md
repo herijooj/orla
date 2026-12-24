@@ -24,10 +24,16 @@ Keep automatic tiling, five workspaces, one top-left reveal corner and direct ac
 - [x] Exercise switching, focusing, dragging and confirmed close with a virtual pointer in landscape and portrait. Check nested splits, floating windows and group fullscreen/restore in headless Sway.
 - [ ] Check finger drag thresholds, small targets and covered windows on a touchscreen.
 
+## 3.1. Adaptive sizing
+
+- [x] Preserve 48 px toolbar targets with compact readouts, shorten touchpad labels and center icons in narrow window previews.
+- [ ] Verify compact toolbar readability with a real battery and test narrow displays with the keyboard open.
+
 ## 4. Arrange mode
 
-- [ ] Overlay the current layout; select a window without sending touches through it.
-- [ ] Resize dividers, swap windows and move to edges or workspaces. Test nested splits and floating/tabbed layouts before retiring the existing panel.
+- [x] Overlay the current layout; select a window without sending touches through it.
+- [x] Resize dividers, swap tiled windows and move in a direction or to another workspace. Test nested splits and both orientations in headless Sway.
+- [ ] Check floating and tabbed layouts on hardware before retiring the existing panel. Keep direct manipulation limited to supported tiled layouts.
 
 ## 5. Drawer and polish
 

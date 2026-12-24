@@ -53,7 +53,7 @@ PanelWindow {
         Tools: ["Tools", "Settings"], Guide: ["Touch controls", "Settings"]
     })
     readonly property bool controlPage: !!routes[menu]
-    readonly property bool leftPanel: menu === "Apps" || menu === "Overview"
+    readonly property bool leftPanel: menu === "Apps" || menu === "Overview" || menu === "Arrange"
     // Timer.restart() briefly clears running. Never hide the surface and
     // cancel a pointer grab just because its auto-hide timeout was renewed.
     property bool peeking: false
@@ -163,7 +163,9 @@ PanelWindow {
     // field — this panel must not float above it on Overlay, or the
     // drawer/dock covers the keys. Same-layer stacking then puts the
     // OSK, mapped after the panel drops, on top.
-    WlrLayershell.layer: (textEntry || oskVisible) ? WlrLayer.Top : WlrLayer.Overlay
+    // Fullscreen hides Top surfaces even if Stevia still reports Visible.
+    // Keep the dock and menus on Overlay alongside the reveal corner there.
+    WlrLayershell.layer: !isFullscreen && (textEntry || oskVisible) ? WlrLayer.Top : WlrLayer.Overlay
     // The virtual pointer needs to reach the app behind the touchpad.
     readonly property bool dismissOutside: menu !== "Touchpad" && (menu !== "" || (peeking && !workspaceTree.empty))
     implicitHeight: fitWorkspace ? 0 : inputPanel ? screen.height - topHeight : 1
@@ -175,7 +177,7 @@ PanelWindow {
         Region { item: popup; intersection: Intersection.Combine }
     }
     onIsFullscreenChanged: {
-        if (menu !== "Overview") dismiss()
+        if (menu !== "Overview" && menu !== "Arrange") dismiss()
     }
     FileView {
         id: theme

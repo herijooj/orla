@@ -11,6 +11,7 @@ Small, personal experiments are welcome. You don't have to turn every preference
 | Change folders or search | `shell/Apps.qml` |
 | Adjust reveal or input regions | `shell/shell.qml` |
 | Track Sway containers or change workspace previews | `shell/SwayTree.qml`, `shell/Overview.qml` |
+| Change Arrange gestures or split boundaries | `shell/Arrange.qml`, `shell/ArrangeGeometry.js` |
 | Add a control-center action | `shell/Settings.qml`, `nix/defaults.nix` |
 | Change packaging or services | `nix/package.nix`, `nix/home-manager.nix`, `nix/nixos.nix` |
 

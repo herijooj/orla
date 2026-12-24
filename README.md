@@ -18,6 +18,12 @@ Tap the magnifying glass to see where everything is. The previews follow the act
 
 For a window that's too small to tap or hidden behind another, choose **List** on its workspace. Tap its title to focus it, or **Close → Confirm** to close just that window. [See the portrait layout and gestures](docs/GALLERY.md#workspace-overview).
 
+## Arrange the current workspace
+
+Tap **Arrange** (the tiled icon beside **Expand**) to work on the layout without sending touches through to the apps. Tap a window to select it, then **Focus** to return to that window. Drag a divider to resize a split, or drag a tiled window onto another to swap them. Drop on a workspace number to send the window there without following it.
+
+On a single display, arrows appear along the edges during a drag. Dropping on one asks Sway to move the window one step in that direction, which can change the split. Changes take effect on release; **Done** exits without undoing them. **Focused window controls** opens the original panel for the window Sway has focused, including floating, tabbed and fullscreen layouts.
+
 ## How it works
 
 - Touch the **upper-left corner**. The bar and dock appear over your work. Tap outside to dismiss. On an empty workspace they stay visible.
@@ -28,7 +34,7 @@ For a window that's too small to tap or hidden behind another, choose **List** o
 - Tap the applications button in the dock to open or close the drawer. Search, arrange apps and create folders there. Apps already in the dock don't take another slot in the drawer.
 - Tap the keyboard to show or hide it manually. Hold to switch automatic opening on or off. Hold the touchpad button for editing keys.
 - Tap the power profile to cycle through power saver (leaf), balanced (gauge) and performance (rocket, if supported).
-- Tap Expand to zoom into one window or restore the split. Hold that same button to arrange windows. Sway still owns tiling, keyboard shortcuts and window placement.
+- Tap Expand to zoom into one window or restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
 
 | Applications | System |
 | --- | --- |
@@ -104,7 +110,7 @@ Start with `~/.config/orla/settings.json`. Only override what you care about:
 }
 ```
 
-`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `profile`, `rotation`, `caffeine`, `theme`, `dnd`. If you omit `profile` from the bar, the power switch moves to System. Tap the half-filled circle to switch themes. If your host provides both `theme` and `night`, hold that button to toggle night light; a crescent indicates it is on. Without a theme switch, night light gets its own button by default. Add `night` explicitly to the list if you prefer a separate button. Controls that need an optional command are skipped when it is absent. The center group moves to a second row when space runs out.
+`bar.center` sets the order and visibility of the device controls. Leave it unset for the defaults: `brightness`, `volume`, `wifi`, `bluetooth`, `profile`, `rotation`, `caffeine`, `theme`, `dnd`. If you omit `profile` from the bar, the power switch moves to System. Tap the half-filled circle to switch themes. If your host provides both `theme` and `night`, hold that button to toggle night light; a crescent indicates it is on. Without a theme switch, night light gets its own button by default. Add `night` explicitly to the list if you prefer a separate button. Controls that need an optional command are skipped when it is absent. On narrower displays, level readouts and the clock stack inside their buttons to preserve touch targets. The center group moves to a second row only if the compact controls still don't fit.
 
 Restart Orla after editing settings. `orla profile` prints the base profile **before** these overrides. Commands are argument arrays, not shell strings, and programs must be available to the session. Treat settings and QML as executable code. Never put secrets in Nix settings or share an unreviewed profile.
 

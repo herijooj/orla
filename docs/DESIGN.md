@@ -31,6 +31,12 @@ Use Sway’s layout, not screenshots or a second tiling algorithm. `SwayTree.qml
 
 Keep navigation separate from editing. Switching or focusing leaves the overview; moving a window keeps the overview open. Address the original container by ID, never by its title or whichever app happens to be focused when a gesture ends.
 
+## Arrange
+
+Overview is for moving between workspaces. Arrange is for changing the current split tree. Use the same Sway snapshot. Selection is local to the overlay until the user chooses Focus. Preview the drag, then recheck the workspace and geometry before sending one targeted command on release. A canceled gesture must not change the layout.
+
+Give dividers a 48 px hit area without drawing a 48 px bar. Only offer directional moves on a single display, since Sway can move a window to a neighboring output. Keep the original controls available for layouts that can't be represented safely as editable splits.
+
 ## Cost and checks
 
 Prefer Qt Quick primitives and event-driven service bindings. Load only visible pages; sample metrics only while System is open. Avoid parallel status pollers. Test both orientations, long names, search, folder edits, back/close, outside taps, fullscreen access, and switching between control pages without layout jumps.

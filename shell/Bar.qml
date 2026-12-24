@@ -11,18 +11,21 @@ Item {
     DeviceBar {
         id: devices
         unit: strip.unit
+        compact: strip.compact
         x: Math.round(toolbar.stacked ? (toolbar.width - width) / 2 : gap.x + (gap.width - width) / 2)
         y: toolbar.stacked ? 48 : 0
     }
     Row {
     id: strip
     width: parent.width; height: 48
-    // One unit for the whole row: overview + 5 workspaces + device tiles +
-    // right controls. Shrinking it keeps a single 48px row on narrow
-    // outputs; the two-row stack only remains below 40px units.
-    readonly property int unit: Math.max(40, Math.min(56, Math.floor(width / (6 + devices.units + controlUnits))))
+    // Stack readouts inside their buttons before sacrificing touch area.
+    // Use the uncompressed count for the breakpoint to avoid a binding loop.
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
-    readonly property int controlUnits: lanEnabled ? 8 : 7
+    readonly property int fixedUnits: lanEnabled ? 6 : 5 // includes overview
+    readonly property bool compact: width < 48 * (5 + fixedUnits + 3 + devices.normalUnits)
+    readonly property int clockUnits: compact ? 1 : 3
+    readonly property int controlUnits: fixedUnits + clockUnits
+    readonly property int unit: Math.max(48, Math.min(56, Math.floor(width / (5 + devices.units + controlUnits))))
     readonly property int controlsWidth: controlUnits * unit
     property bool keyboardDisabled: false
     Process {
@@ -51,7 +54,7 @@ Item {
     Button { label: "󰍉"; page: "Overview"; size: 22; accessibleLabel: "Open windows" }
     ListView {
         id: spaces
-        width: Math.min(count * strip.unit, strip.width - strip.controlsWidth)
+        width: Math.max(0, Math.min(count * strip.unit, strip.width - strip.controlsWidth))
         height: strip.height
         orientation: ListView.Horizontal
         clip: true
@@ -92,21 +95,30 @@ Item {
         onHeld: if (!keyboardMode.running) keyboardMode.exec(panel.settings.commands.keyboardMode.concat(["toggle"]))
     }
     Button {
+        id: arrangeButton
+        label: "󰕰"; size: 23
+        page: "Arrange"
+        selected: panel.menu === "Arrange" || panel.menu === "Windows"
+        accessibleLabel: "Arrange windows"
+    }
+    Button {
+        id: expandButton
         label: panel.isFullscreen ? "󰊔" : "󰊓"
         size: 23
-        selected: panel.isFullscreen || panel.menu === "Windows"
+        selected: panel.isFullscreen
         muted: !panel.hasWindow
-        accessibleLabel: (panel.isFullscreen ? "Restore layout" : "Expand focused window") + "; hold to arrange windows"
+        accessibleLabel: panel.isFullscreen ? "Restore layout" : "Expand focused window"
         onActivated: if (panel.hasWindow) panel.toggleExpand()
-        onHeld: panel.toggle("Windows")
     }
     Button {
         page: "Settings"
         selected: ["Settings", "Guide", "Tools", "Power"].includes(panel.menu)
-        width: strip.unit * 3
+        width: strip.unit * strip.clockUnits
         readonly property var battery: UPower.displayDevice
-        size: strip.unit < 48 ? 12 : 14
-        label: (battery?.isPresent ? (UPower.onBattery ? "󰁾 " : "󰂄 ") + Math.round(battery.percentage * 100) + "%  " : "")
+        size: strip.compact ? 13 : 14
+        wrap: strip.compact
+        label: (battery?.isPresent ? (UPower.onBattery ? "󰁾" : "󰂄") + (strip.compact ? "" : " ")
+            + Math.round(battery.percentage * 100) + (strip.compact ? "%\n" : "%  ") : "")
             + Qt.formatTime(clock.date, "HH:mm")
     }
     }
