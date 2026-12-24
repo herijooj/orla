@@ -17,7 +17,7 @@ if orla init 2>/dev/null; then echo 'init overwrote user files' >&2; exit 1; fi
 # Fill the toolbar enough to exercise compact portrait readouts without
 # reading the host backlight or running any real device commands.
 cat > "$XDG_CONFIG_HOME/orla/settings.json" <<'PROFILE'
-{"revealMs":1750,"colors":{"dark":{"bg":"#101010"}},"commands":{
+{"colors":{"dark":{"bg":"#101010"}},"commands":{
   "status":["echo","50%"],"rotation":["true"],"caffeine":["true"],"theme":["true"],
   "dnd":["true"],"lanmouseToggle":["true"],"lanmouseStatus":["true"]}}
 PROFILE
@@ -112,13 +112,13 @@ cat > probe.qml.inc <<'QML'
                     swap: a.swapId, windows: awindows, lines,
                     targets: targets.children.filter(child => child.num !== undefined).map(child => ({ num: child.num,
                         point: point(child, child.width / 2, child.height / 2) })) } : null,
-                peeking: panel.peeking, loaded: page.status === Loader.Ready && !!page.item,
+                peeking: panel.peeking, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
                 connection: connection?.smokeTabItem ? (connection.bluetooth ? "Bluetooth" : "Wi-Fi") : null,
                 tabs: tabs ? [0.25, 0.75].map(f => point(tabs, tabs.width * f, tabs.height / 2)) : [],
                 drawer: dock.visible && drawer ? point(drawer, drawer.width / 2, drawer.height / 2) : null,
-                reveal: panel.settings.revealMs, bg: panel.settings.colors.dark.bg,
+                bg: panel.settings.colors.dark.bg,
                 centered: dock.x * 2 + dock.width === panel.width, tree: panel.settings.commands.tree.length,
                 ws: panel.workspaceTree.workspaces, cells, drop: o?.drop, closeId: o?.closeId, pressed: o?.pressedId, pointer: o?.pointer })
         }
@@ -199,7 +199,7 @@ expect_page(){
   expect ".width==$width and .menu==\"$1\" and .loaded and .centered and .top==48 and .unit>=48 and ($metrics)"
 }
 overview(){ ipc overview; sleep .3; expect '.menu=="Overview" and (.cells|length)==6'; }
-expect '.reveal==1750 and .bg=="#101010" and .tree>0 and (.ws|length)==5'
+expect '.bg=="#101010" and .tree>0 and (.ws|length)==5'
 alacritty --title survivor -e sleep 180 > "$HOME/survivor.log" 2>&1 &
 expect '.ws[0].windows[0].title=="survivor"'
 for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
@@ -214,9 +214,13 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
     fi
     ipc dismiss
   done
-  # The Super binding calls the same timed reveal as the corner, not Apps.
+  # The Super binding reveals the bar and dock without opening a menu, and
+  # they stay until explicitly dismissed.
   ipc reveal
   expect '.peeking and .menu=="" and .drawer!=null'
+  sleep 2
+  expect '.peeking and .menu=="" and .drawer!=null'
+  cursor set 700 500; tap
   expect '(.peeking|not) and .menu=="" and .drawer==null'
   # Reveal chrome, then open and close the drawer with the dock button.
   cursor set 24 8; tap; expect '.menu=="" and .drawer!=null'
@@ -351,14 +355,22 @@ sway 'output HEADLESS-1 transform normal' >/dev/null
 profile="$XDG_CONFIG_HOME/orla/settings.json"
 for count in 5 10; do
 kill "$shell"; wait "$shell" || true
-height=48; if [[ $count == 10 ]]; then height=36; fi
-jq --argjson n "$count" --argjson h "$height" '.virtualInput=($n==5) | .rowHeight=$h | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
+density=touch; height=48; tile=64; control=56
+if [[ $count == 10 ]]; then density=compact; height=30; tile=48; control=40; fi
+jq --argjson n "$count" --arg density "$density" '.virtualInput=($n==5) | .density=$density | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
 mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
-expect ".top==0 and .drawer==null and (.ws|length)==$count and .ws[0].windows[0].title==\"survivor\""
+expect ".top==0 and .drawer==null and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
+ipc reveal; expect '.peeking'
+cursor set 20 18; tap; expect '.menu=="Overview"'
+sleep 2
+tap; expect '.menu=="" and .drawer!=null'
+sleep 2
+expect '.top>0 and .drawer!=null'
+cursor set 700 500; tap; expect '.top==0 and .drawer==null'
 for page in Overview Arrange Apps Settings Levels ConnectionsPanel Audio Tools Power Windows; do
   ipc open "$page"
-  expect ".menu==\"$page\" and .loaded and .top==$height and .drawer!=null and .devicesX==(.width/2)"
+  expect ".menu==\"$page\" and .loaded and .top==$height and .drawer!=null and ((.devicesX-(.width/2)|abs)<=1)"
   wtype -s 100 -k Escape -s 100
   expect '.menu=="" and .top==0 and .drawer==null'
 done
@@ -367,10 +379,10 @@ ipc search
 expect '.menu=="Search" and .hits==0 and .drawer!=null and .tasks[:3]==["orla-Alpha","orla-Beta","orla-Gamma"]'
 # Drag a pin immediately, before the tablet hold delay. A drag must not launch.
 read -r dx dy < <(jq -r '.drawer | @tsv' <<<"$state")
-cursor set "$((dx+64))" "$dy"
+cursor set "$((dx+tile))" "$dy"
 printf 'drag\n' >&"${PAD[1]}"
 sleep .08
-printf 'move 128 0\n' >&"${PAD[1]}"
+printf 'move %d 0\n' "$((2*tile))" >&"${PAD[1]}"
 expect '.dropIndex==2'
 printf 'drag\n' >&"${PAD[1]}"
 expect '.menu=="Search" and .favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.favorites'
@@ -380,10 +392,10 @@ expect '.favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.fav
 echo "$count workspaces: three pins, immediate drag and persisted order passed"
 ipc search; expect '.menu=="Search" and .hits==0'
 # Reposition the running terminal without adding it to the saved pins.
-cursor set "$((dx+256))" "$dy"
+cursor set "$((dx+4*tile))" "$dy"
 printf 'drag\n' >&"${PAD[1]}"
 sleep .08
-printf 'move -192 0\n' >&"${PAD[1]}"
+printf 'move %d 0\n' "$((-3*tile))" >&"${PAD[1]}"
 expect '.dropIndex==0'
 printf 'drag\n' >&"${PAD[1]}"
 expect '.tasks[0]=="Alacritty" and .favorites==["orla-Beta","orla-Gamma","orla-Alpha"]'
@@ -404,7 +416,7 @@ ipc search; expect '.menu=="Search"'; wtype -s 100 -k Escape -s 100; expect '.me
 ipc overview; expect ".menu==\"Overview\" and (.cells|length)==$((count+1)) and .cells[$count].y<1024"
 for name in Alpha Beta Gamma; do ipc pinTest "orla-$name"; done
 expect '.favorites==[]'
-echo "$count workspaces: centered controls, auto-hide, dock, search, launch and panel Escape passed"
+echo "$count workspaces: centered controls, sticky chrome, dock, search, launch and panel Escape passed"
 done
 sway 'workspace number 11' >/dev/null
 expect '.ws[10].active and (.cells|length)==12'

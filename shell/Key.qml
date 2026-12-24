@@ -8,18 +8,18 @@ Rectangle {
     property bool muted: false
     property bool leftAligned: false
     property bool wrap: false
-    property int size: 16
+    property int size: panel.ui.type.action
     signal activated()
     signal held()
     Accessible.role: Accessible.Button
     Accessible.name: accessibleLabel
     Accessible.onPressAction: if (key.enabled) key.activated()
-    implicitHeight: panel.barHeight
+    implicitHeight: panel.ui.control
     implicitWidth: 80
     readonly property bool inverted: selected !== touch.pressed
     color: inverted ? panel.paletteData.focused : "transparent"
     Text {
-        anchors { left: parent.left; right: parent.right; margins: key.leftAligned ? 12 : 3; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; right: parent.right; margins: key.leftAligned ? panel.ui.gap : 3; verticalCenter: parent.verticalCenter }
         horizontalAlignment: key.leftAligned ? Text.AlignLeft : Text.AlignHCenter
         textFormat: Text.PlainText
         wrapMode: key.wrap ? Text.Wrap : Text.NoWrap

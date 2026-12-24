@@ -69,7 +69,7 @@ Item {
         header: Column {
             width: networks.width
             ControlTile {
-                width: parent.width; height: panel.barHeight
+                width: parent.width; height: panel.ui.control
                 icon: "󰖩"; title: "Wi-Fi"
                 active: Networking.wifiEnabled
                 onActivated: {
@@ -134,18 +134,18 @@ Item {
         visible: wifi.enteringPassword
         width: Math.min(650, wifi.width - 40)
         Text {
-            width: parent.width; height: panel.barHeight
+            width: parent.width; height: panel.ui.control
             leftPadding: 12
             verticalAlignment: Text.AlignVCenter
             color: panel.paletteData.fg
             font.family: panel.settings.mono
-            font.pixelSize: 16
+            font.pixelSize: panel.ui.type.action
             textFormat: Text.PlainText
             elide: Text.ElideRight
             text: "Password · " + (wifi.targetNetwork?.name ?? "")
         }
         Rectangle {
-            width: parent.width; height: 56
+            width: parent.width; height: panel.ui.control
             color: panel.paletteData.bg
             border.color: panel.paletteData.fg
             TextInput {
@@ -155,7 +155,7 @@ Item {
                 anchors.centerIn: parent
                 color: panel.paletteData.fg
                 font.family: panel.settings.mono
-                font.pixelSize: 16
+                font.pixelSize: panel.ui.type.action
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                 maximumLength: 64

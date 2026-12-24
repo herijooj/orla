@@ -90,14 +90,14 @@ Item {
     Row {
         id: tools
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 28
-        width: Math.min(parent.width - 32, 720)
-        height: panel.barHeight
+        y: panel.compact ? 20 : 28
+        width: Math.min(parent.width - 32, panel.compact ? 640 : 720)
+        height: panel.ui.control
         Key {
             id: back
             visible: drawer.folder >= 0
-            width: visible ? 56 : 0
-            label: "‹"; size: 24
+            width: visible ? panel.ui.control : 0
+            label: "‹"; size: panel.ui.type.glyph
             accessibleLabel: "Back to applications"
             onActivated: {
                 if (drawer.editing) drawer.rename()
@@ -116,10 +116,10 @@ Item {
                 id: field
                 visible: !drawer.editing || drawer.folder >= 0
                 anchors.fill: parent
-                anchors.leftMargin: 24; anchors.rightMargin: 24
+                anchors.leftMargin: panel.ui.gap * 2; anchors.rightMargin: panel.ui.gap * 2
                 verticalAlignment: TextInput.AlignVCenter
                 font.family: panel.settings.mono
-                font.pixelSize: 16
+                font.pixelSize: panel.ui.type.action
                 color: panel.paletteData.fg
                 clip: true
                 maximumLength: 80
@@ -156,7 +156,7 @@ Item {
         Key {
             id: action
             visible: drawer.editing ? drawer.folder >= 0 : !!field.text
-            width: visible ? 88 : 0
+            width: visible ? (panel.compact ? 76 : 88) : 0
             label: !drawer.editing ? "Clear" : drawer.selected >= 0 ? "Move out" : "Save"
             onActivated: {
                 if (!drawer.editing) field.clear()
@@ -168,7 +168,7 @@ Item {
             id: pin
             readonly property var appId: drawer.current[drawer.selected]
             visible: drawer.editing && typeof appId === "string"
-            width: visible ? 84 : 0
+            width: visible ? (panel.compact ? 72 : 84) : 0
             label: "Pin"
             onActivated: {
                 panel.toggleFavorite(appId)
@@ -178,7 +178,7 @@ Item {
         }
         Key {
             id: done
-            width: 80
+            width: panel.compact ? 68 : 80
             label: drawer.editing ? "Done" : "Edit"
             onActivated: {
                 if (drawer.editing && drawer.folder >= 0) drawer.rename()
@@ -188,7 +188,7 @@ Item {
     }
     Flickable {
         id: gridView
-        anchors { top: tools.bottom; topMargin: 32; bottom: parent.bottom; bottomMargin: 12; horizontalCenter: parent.horizontalCenter }
+        anchors { top: tools.bottom; topMargin: panel.compact ? 24 : 32; bottom: parent.bottom; bottomMargin: panel.ui.gap; horizontalCenter: parent.horizontalCenter }
         width: Math.min(parent.width - 48, 1120)
         contentHeight: grid.height
         contentWidth: width
@@ -197,7 +197,7 @@ Item {
         onMovementStarted: drawer.stopTyping()
         Grid {
             id: grid
-            columns: Math.max(2, Math.min(7, Math.floor(gridView.width / 150)))
+            columns: Math.max(2, Math.min(panel.compact ? 8 : 7, Math.floor(gridView.width / panel.ui.appsColumn)))
             Repeater {
                 model: drawer.entries
                 delegate: Rectangle {
@@ -208,8 +208,8 @@ Item {
                     readonly property bool hot: pos >= 0 && drawer.target === pos
                     readonly property bool inverted: touch.pressed || (pos >= 0 && drawer.selected === pos)
                     width: gridView.width / grid.columns
-                    height: 148
-                    radius: 24
+                    height: panel.ui.appsTile
+                    radius: panel.compact ? 18 : 24
                     color: inverted ? panel.paletteData.focused : panel.paletteData.bg
                     border.width: hot && drawer.operation === "group" ? 3 : 0
                     border.color: panel.paletteData.fg
@@ -225,19 +225,19 @@ Item {
                     Rectangle {
                         visible: !!tile.entry.ids
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 4; width: 88; height: 88; radius: 22
+                        y: 4; width: panel.compact ? 68 : 88; height: width; radius: panel.compact ? 16 : 22
                         color: panel.paletteData.inactive; opacity: 0.32
                     }
                     Grid {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 12
+                        y: panel.compact ? 10 : 12
                         columns: 2; spacing: 4
                         Repeater {
                             model: tile.entry.ids ? tile.entry.ids.filter(id => drawer.inDrawer(id)).slice(0,4) : [tile.entry]
                             delegate: Image {
                                 required property string modelData
                                 readonly property string iconName: drawer.byId.get(modelData)?.icon || modelData
-                                width: tile.entry.ids ? 34 : 72
+                                width: tile.entry.ids ? (panel.compact ? 26 : 34) : panel.ui.appsIcon
                                 height: width
                                 sourceSize: Qt.size(width, height)
                                 source: iconName.startsWith("/") ? "file://" + iconName : Quickshell.iconPath(iconName, modelData)
@@ -254,7 +254,7 @@ Item {
                     }
                     Text {
                         id: caption
-                        x: 6; y: 98
+                        x: 6; y: panel.compact ? 80 : 98
                         width: parent.width - 12
                         horizontalAlignment: Text.AlignHCenter
                         textFormat: Text.PlainText
@@ -262,7 +262,7 @@ Item {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         font.family: panel.settings.mono
-                        font.pixelSize: 15
+                        font.pixelSize: panel.ui.appsCaption
                         color: tile.inverted ? panel.paletteData.bg : panel.paletteData.fg
                         text: tile.entry.name || drawer.byId.get(tile.entry)?.name || ""
                     }
@@ -308,7 +308,7 @@ Item {
             text: "No applications found"
             color: panel.paletteData.fg
             font.family: panel.settings.mono
-            font.pixelSize: 16
+            font.pixelSize: panel.ui.type.action
         }
     }
 }

@@ -73,7 +73,6 @@ In your Home Manager module, with `inputs` in scope:
     enable = true;
     # keyboard.enable = false;  # if you already run Stevia
     # sensors = { enable = true; output = "eDP-1"; };
-    # settings.revealMs = 7000;
   };
 }
 ```
@@ -86,7 +85,7 @@ On NixOS you can also import `inputs.orla.nixosModules.default` and set `program
 
 ### Layout and input
 
-Settings are independent: `"rowHeight": 36` makes the bar compact, `"virtualInput": false` hides the virtual keyboard and touchpad buttons, and `"workspaceCount": 10, "extraWorkspaces": true` shows ten numbered slots plus additional active workspaces. None of these settings disables mouse, keyboard or touch input. The bar and dock appear together during search, on empty workspaces, or when revealed from the top-left corner. Escape closes menus without forwarding the key to the focused app. The default remains five workspaces and touch controls. Use a workspace command that supports your chosen range; the bundled tablet helper targets five.
+Settings are independent: `"density": "compact"` selects leaner bar, dock, panel and drawer dimensions for a keyboard workstation (default `"touch"` keeps larger touch targets; `"rowHeight"` can still override just the bar row), `"virtualInput": false` hides the virtual keyboard and touchpad buttons, and `"workspaceCount": 10, "extraWorkspaces": true` shows ten numbered slots plus additional active workspaces. None of these settings disables mouse, keyboard or touch input. The bar and dock appear together during search, on empty workspaces, or when revealed from the top-left corner, and stay until dismissed with Escape or an outside tap. Escape closes menus without forwarding the key to the focused app. The default remains five workspaces and touch controls. Use a workspace command that supports your chosen range; the bundled tablet helper targets five.
 
 On any device, drag a dock icon sideways with the mouse without waiting. Right-click an app to pin or unpin it. The relative order of pinned apps survives a restart; moving running apps does not pin them. On the same device, touch uses hold-and-drag so you can still swipe to scroll.
 
@@ -103,7 +102,7 @@ bindsym Mod4+Tab exec orla ipc call tablet overview
 bindgesture swipe:3:up exec orla ipc call tablet apps
 ```
 
-`reveal` restarts the `revealMs` timer without opening a menu. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
+`reveal` shows the bar and dock without opening a menu. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
 
 ## Make it yours
 
@@ -111,7 +110,6 @@ Start with `~/.config/orla/settings.json`. Only override what you care about:
 
 ```json
 {
-  "revealMs": 8000,
   "bar": { "center": ["volume", "brightness", "wifi", "bluetooth", "theme"] },
   "colors": { "dark": { "bg": "#161921", "focused": "#92d6ff" } },
   "commands": { "drives": ["thunar"], "terminalRun": ["foot", "-e"] }

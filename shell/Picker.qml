@@ -18,7 +18,7 @@ Item {
         verticalAlignment: Text.AlignVCenter
         color: panel.paletteData.fg
         font.family: panel.settings.mono
-        font.pixelSize: 15
+        font.pixelSize: panel.ui.type.body
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         text: picker.title
@@ -36,7 +36,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             color: panel.paletteData.fg
             font.family: panel.settings.mono
-            font.pixelSize: 15
+            font.pixelSize: panel.ui.type.body
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             text: picker.emptyText

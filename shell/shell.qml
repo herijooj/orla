@@ -42,10 +42,46 @@ PanelWindow {
     function has(action) { return !!settings.commands[action]?.length }
     readonly property bool lightTheme: theme.text().trim() === "light"
     readonly property var paletteData: settings.colors[lightTheme ? "light" : "dark"]
-    readonly property int barHeight: 56
+    // One dimensional language for both inputs. "compact" keeps a keyboard
+    // workstation lean; "touch" preserves >=48 px touch targets. Text sizes
+    // follow home/profiles/typography.nix's calibrated scale.
+    readonly property bool compact: settings.density === "compact"
+    readonly property var ui: {
+        const c = compact
+        return {
+            row: c ? 30 : 48,
+            control: c ? 40 : 56,
+            tile: c ? 48 : 64,
+            tileHeight: c ? 44 : 60,
+            tileIcon: c ? 34 : 46,
+            tilePad: c ? 6 : 8,
+            tileRadius: c ? 12 : 16,
+            dockHeight: c ? 52 : 68,
+            dockMargin: c ? 8 : 10,
+            dockSpace: c ? 68 : 88,
+            searchField: c ? 40 : 48,
+            searchRow: c ? 36 : 42,
+            appsTile: c ? 120 : 148,
+            appsIcon: c ? 56 : 72,
+            appsColumn: c ? 128 : 150,
+            appsCaption: c ? 14 : 15,
+            listRow: c ? 44 : 56,
+            frame: c ? 480 : 560,
+            footer: c ? 36 : 40,
+            gap: c ? 8 : 12,
+            type: {
+                secondary: c ? 12 : 13,
+                body: c ? 14 : 15,
+                action: c ? 14 : 16,
+                title: c ? 16 : 18,
+                symbol: c ? 19 : 22,
+                glyph: c ? 20 : 24
+            }
+        }
+    }
     // Accept older profiles, but choose layout and capabilities independently.
     readonly property bool virtualInput: settings.virtualInput ?? !settings.desktopMode
-    readonly property int rowHeight: settings.rowHeight ?? (settings.desktopMode ? 36 : 48)
+    readonly property int rowHeight: settings.rowHeight ?? ui.row
     readonly property int workspaceCount: {
         const base = Math.max(1, settings.workspaceCount ?? 5)
         // Ignore scratchpads and sparse, high-numbered utility workspaces.
@@ -65,16 +101,15 @@ PanelWindow {
     })
     readonly property bool controlPage: !!routes[menu]
     readonly property bool leftPanel: menu === "Apps" || menu === "Overview" || menu === "Arrange"
-    // Timer.restart() briefly clears running. Never hide the surface and
-    // cancel a pointer grab just because its auto-hide timeout was renewed.
+    // Once revealed, the bar and dock stay until explicitly dismissed.
     property bool peeking: false
     readonly property bool revealed: (workspaceTree.empty && !isFullscreen) || peeking || menu !== ""
     readonly property int topHeight: barVisible ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
-    readonly property int bottomInset: (virtualInput && textEntry) || oskVisible ? keyboardHeight : chromeVisible ? 88 : 0
-    readonly property int menuWidth: Math.min(width, leftPanel ? width : controlPage ? 560 : inputPanel ? 760 : 620)
+    readonly property int bottomInset: (virtualInput && textEntry) || oskVisible ? keyboardHeight : chromeVisible ? ui.dockSpace : 0
+    readonly property int menuWidth: Math.min(width, leftPanel ? width : controlPage ? ui.frame : inputPanel ? (compact ? 640 : 760) : (compact ? 540 : 620))
     readonly property int panelHeight: Math.max(0, Math.min(screen.height - topHeight - bottomInset,
-        leftPanel ? screen.height : controlPage ? 560 : inputPanel ? 286 : 352))
+        leftPanel ? screen.height : controlPage ? ui.frame : inputPanel ? (compact ? 260 : 286) : (compact ? 300 : 352)))
     // Keep the file alive when the drawer's Loader unloads.
     readonly property var favorites: pins.ids.slice()
     readonly property var dockIds: dock.groups.map(group => group.app?.id).filter(Boolean)
@@ -122,13 +157,8 @@ PanelWindow {
     readonly property SwayTree workspaceTree: SwayTree {}
     readonly property bool fitWorkspace: revealed && !inputPanel
     readonly property bool chromeVisible: revealed && (!inputPanel || !oskVisible)
-    Timer { id: reveal; interval: panel.settings.revealMs ?? 5000; onTriggered: panel.peeking = false }
-    function dismiss() { menu = ""; reveal.stop(); peeking = false }
-    function showChrome() { peeking = true; reveal.restart() }
-    function holdChrome(pressed) {
-        if (pressed) reveal.stop()
-        else if (peeking) reveal.restart()
-    }
+    function dismiss() { menu = ""; peeking = false }
+    function showChrome() { peeking = true }
     property PanelWindow statusBar: PanelWindow {
         screen: panel.screen
         anchors { left: true; right: true; top: true }
@@ -247,8 +277,8 @@ PanelWindow {
         y: panel.menu === "Search" ? Math.round(parent.height * 0.12) : panel.inputPanel ? parent.height - height - panel.bottomInset : 0
         x: (panel.menu === "Levels" || panel.menu === "Search") ? Math.round((panel.width - width) / 2) : panel.leftPanel ? 0 : panel.width - width
         width: panel.menu ? panel.menuWidth : 0
-        height: !panel.menu ? 0 : panel.menu === "Search" ? Math.min(panel.panelHeight, 50 + 42 * (page.item?.query ? Math.max(1, page.item.matches.length) : 0)) : panel.menu === "Levels" ? 2 * panel.barHeight + 2 : panel.inputPanel ? panel.panelHeight
-            : Math.max(0, Math.min(parent.height - 88, panel.leftPanel ? parent.height : panel.panelHeight))
+        height: !panel.menu ? 0 : panel.menu === "Search" ? Math.min(panel.panelHeight, ui.searchField + 2 + ui.searchRow * (page.item?.query ? Math.max(1, page.item.matches.length) : 0)) : panel.menu === "Levels" ? 2 * ui.control + 2 : panel.inputPanel ? panel.panelHeight
+            : Math.max(0, Math.min(parent.height - ui.dockSpace, panel.leftPanel ? parent.height : panel.panelHeight))
         visible: panel.menu !== ""
         color: panel.paletteData.bg
         clip: true
@@ -257,7 +287,7 @@ PanelWindow {
             id: heading
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
             visible: panel.controlPage
-            height: visible ? panel.barHeight : 0
+            height: visible ? ui.control : 0
             title: panel.routes[panel.menu]?.[0] ?? ""
             back: panel.routes[panel.menu]?.[1] ?? ""
         }
@@ -270,15 +300,15 @@ PanelWindow {
         Loader {
             id: footer
             anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: 1 }
-            height: active ? 40 : 0
+            height: active ? ui.footer : 0
             active: panel.menu === "Settings"
             source: "MetricsFooter.qml"
         }
     }
     Dock {
         id: dock
-        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 10 }
-        height: panel.chromeVisible ? 68 : 0
+        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: ui.dockMargin }
+        height: panel.chromeVisible ? ui.dockHeight : 0
         visible: panel.chromeVisible
     }
 }

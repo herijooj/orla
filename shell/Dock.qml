@@ -7,7 +7,7 @@ Rectangle {
     color: panel.paletteData.bg
     border.color: panel.paletteData.inactive
     radius: 22
-    width: Math.min(panel.width - 24, 144 + groups.length * 64)
+    width: Math.min(panel.width - 4 * panel.ui.tilePad - 4, 2 * (panel.ui.tile + 2 * panel.ui.tilePad) + groups.length * panel.ui.tile)
     property int dropIndex: -1
     property var sessionOrder: []
     function moveItem(from, to) {
@@ -44,17 +44,17 @@ Rectangle {
         return result
     }
     Key {
-        x: 8; anchors.verticalCenter: parent.verticalCenter
-        width: 64; height: 60; radius: 16
-        label: "󰀻"; size: 28; accessibleLabel: "Applications"
+        x: panel.ui.tilePad; anchors.verticalCenter: parent.verticalCenter
+        width: panel.ui.tile; height: panel.ui.tileHeight; radius: panel.ui.tileRadius
+        label: "󰀻"; size: panel.compact ? 22 : 28; accessibleLabel: "Applications"
         selected: panel.menu === "Apps"
         onActivated: panel.toggle("Apps")
     }
     Key {
-        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-        width: 64; height: 60; radius: 16
+        anchors { right: parent.right; rightMargin: panel.ui.tilePad; verticalCenter: parent.verticalCenter }
+        width: panel.ui.tile; height: panel.ui.tileHeight; radius: panel.ui.tileRadius
         label: hint.running ? "Hold ×" : "×"
-        size: hint.running ? 14 : 28
+        size: hint.running ? (panel.compact ? 11 : 14) : (panel.compact ? 22 : 28)
         accessibleLabel: "Hold to close the focused window"
         onActivated: hint.restart()
         onHeld: panel.run("close")
@@ -62,8 +62,8 @@ Rectangle {
     }
     ListView {
         id: tasks
-        anchors { left: parent.left; right: parent.right; leftMargin: 72; rightMargin: 72; verticalCenter: parent.verticalCenter }
-        height: 60
+        anchors { left: parent.left; right: parent.right; leftMargin: panel.ui.tile + 2 * panel.ui.tilePad; rightMargin: panel.ui.tile + 2 * panel.ui.tilePad; verticalCenter: parent.verticalCenter }
+        height: panel.ui.tileHeight
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds
         clip: true
@@ -75,7 +75,7 @@ Rectangle {
             readonly property var app: modelData.app
             readonly property var windows: modelData.windows
             readonly property int active: windows.indexOf(ToplevelManager.activeToplevel)
-            width: 64; height: 60; radius: 16
+            width: panel.ui.tile; height: panel.ui.tileHeight; radius: panel.ui.tileRadius
             color: touch.pressed ? panel.paletteData.focused : "transparent"
             border.width: tray.dropIndex === index ? 2 : 0
             border.color: panel.paletteData.fg
@@ -103,9 +103,9 @@ Rectangle {
             Image {
                 anchors.centerIn: parent
                 visible: !touch.sorting || (touch.moved && !touch.pinGesture)
-                width: 46; height: 46
+                width: panel.ui.tileIcon; height: panel.ui.tileIcon
                 fillMode: Image.PreserveAspectFit
-                sourceSize: Qt.size(46, 46)
+                sourceSize: Qt.size(panel.ui.tileIcon, panel.ui.tileIcon)
                 readonly property string icon: task.app?.icon || task.windows[0]?.appId || "application-x-executable"
                 source: icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, "application-x-executable")
             }
@@ -116,18 +116,18 @@ Rectangle {
                     : task.windows.length ? "New\nwindow" : "Open"
                 horizontalAlignment: Text.AlignHCenter
                 font.family: panel.settings.mono
-                font.pixelSize: 13
+                font.pixelSize: panel.ui.type.secondary
                 color: panel.paletteData.bg
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: 55; spacing: 3
+                y: parent.height - 5; spacing: panel.compact ? 2 : 3
                 Repeater {
                     model: Math.min(4, task.windows.length)
                     Rectangle {
                         required property int index
-                        height: 4; radius: 2
-                        width: task.active === index ? 16 : 5
+                        height: panel.compact ? 3 : 4; radius: height / 2
+                        width: task.active === index ? (panel.compact ? 12 : 16) : (panel.compact ? 4 : 5)
                         color: panel.paletteData.fg
                     }
                 }
@@ -145,7 +145,6 @@ Rectangle {
                 preventStealing: directDrag || sorting
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 pressAndHoldInterval: 650
-                onPressedChanged: panel.holdChrome(pressed)
                 onPressed: mouse => {
                     directDrag = mouse.source === Qt.MouseEventNotSynthesized
                     origin = Qt.point(mouse.x, mouse.y)
@@ -164,7 +163,7 @@ Rectangle {
                         sorting = true
                     }
                     if (!moved) return
-                    pinGesture = !!task.app?.id && dy < -44 && Math.abs(dx) < 40
+                    pinGesture = !!task.app?.id && dy < -(panel.ui.tileHeight - 16) && Math.abs(dx) < 40
                     tray.dropIndex = -1
                     if (pinGesture) return
                     const point = mapToItem(tasks.contentItem, mouse.x, mouse.y)

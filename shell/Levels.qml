@@ -4,7 +4,7 @@ Column {
     id: levels
     readonly property var hw: panel.hardware
     Level {
-        width: parent.width; height: panel.barHeight
+        width: parent.width; height: panel.ui.control
         label: "󰃠"
         adjustable: levels.hw.brightness >= 0
         value: Math.max(0, levels.hw.brightness) / 100
@@ -15,7 +15,7 @@ Column {
         onChanged: level => levels.hw.adjust(false, level * 100)
     }
     Level {
-        width: parent.width; height: panel.barHeight
+        width: parent.width; height: panel.ui.control
         label: levels.hw.audio?.muted ? "󰖁" : "󰕾"
         audio: true
         adjustable: !!levels.hw.audio

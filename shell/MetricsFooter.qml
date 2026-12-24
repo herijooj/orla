@@ -59,7 +59,7 @@ Item {
         anchors.centerIn: parent
         color: panel.paletteData.fg
         font.family: panel.settings.mono
-        font.pixelSize: 13
+        font.pixelSize: panel.ui.type.secondary
         text: {
             const parts = ["CPU " + footer.cpu, footer.memory, footer.temperature].filter(Boolean)
             const battery = UPower.displayDevice

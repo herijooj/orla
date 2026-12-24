@@ -44,14 +44,16 @@ Row {
                 Key {
                     id: key
                     readonly property string action: slot.modelData
+                    readonly property bool nightBadge: action === "theme" && row.combinedTheme && row.hw.flags.includes("night")
                     Text {
-                        visible: key.action === "theme" && row.combinedTheme && row.hw.flags.includes("night")
-                        anchors { top: parent.top; right: parent.right; topMargin: 3; rightMargin: 4 }
+                        visible: key.nightBadge
+                        anchors { top: parent.top; right: parent.right; topMargin: panel.compact ? 1 : 3; rightMargin: panel.compact ? 1 : 4 }
                         text: "󰖔"
-                        font.family: panel.settings.mono; font.pixelSize: 14
+                        font.family: panel.settings.mono; font.pixelSize: panel.compact ? 9 : panel.ui.type.body - 1
                         color: key.inverted ? panel.paletteData.bg : panel.paletteData.fg
                     }
-                    label: row.icons[action] ?? row.indicators[action]?.icon ?? action; size: 22
+                    label: row.icons[action] ?? row.indicators[action]?.icon ?? action
+                    size: key.nightBadge && panel.compact ? 16 : panel.ui.type.symbol
                     accessibleLabel: row.labels[action] ?? row.indicators[action]?.label ?? action
                     muted: (action === "wifi" && !row.hw.network) || (action === "bluetooth" && !row.hw.adapter?.enabled)
                     selected: action === "bluetooth" ? row.hw.connected : action === "theme" ? panel.lightTheme : row.hw.flags.includes(action)

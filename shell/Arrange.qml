@@ -225,9 +225,9 @@ Item {
 
     Row {
         id: actions
-        anchors { top: parent.top; left: parent.left; right: parent.right; margins: 12 }
-        height: 48
-        spacing: 12
+        anchors { top: parent.top; left: parent.left; right: parent.right; margins: panel.ui.gap }
+        height: panel.ui.control
+        spacing: panel.ui.gap
         readonly property real unit: (width - 2 * spacing) / 3
         Key {
             width: actions.unit; height: actions.height
@@ -252,7 +252,7 @@ Item {
 
     Item {
         id: preview
-        anchors { top: actions.bottom; bottom: targets.top; left: parent.left; right: parent.right; margins: 12 }
+        anchors { top: actions.bottom; bottom: targets.top; left: parent.left; right: parent.right; margins: panel.ui.gap }
         Rectangle {
             id: canvas
             anchors.centerIn: parent
@@ -299,7 +299,7 @@ Item {
                             text: arrange.title(thumbnail.modelData)
                             color: thumbnail.inverted ? panel.paletteData.bg : panel.paletteData.fg
                             font.family: panel.settings.mono
-                            font.pixelSize: 14
+                            font.pixelSize: panel.ui.type.body - 1
                         }
                     }
                 }
@@ -338,7 +338,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: ["←", "↑", "→", "↓"][parent.index]
-                        font.family: panel.settings.mono; font.pixelSize: 24
+                        font.family: panel.settings.mono; font.pixelSize: panel.ui.type.glyph
                         color: parent.hot ? panel.paletteData.bg : panel.paletteData.fg
                     }
                 }
@@ -356,8 +356,8 @@ Item {
 
     Row {
         id: targets
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
-        height: 48
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: panel.ui.gap }
+        height: panel.ui.control
         spacing: 4
         Repeater {
             model: panel.workspaceCount

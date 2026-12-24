@@ -15,29 +15,29 @@ Rectangle {
     Accessible.name: title + ", " + status
     Accessible.onPressAction: if (tile.enabled) tile.activated()
     Text {
-        anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; leftMargin: panel.ui.gap * 2; verticalCenter: parent.verticalCenter }
         font.family: panel.settings.mono
-        font.pixelSize: 20
+        font.pixelSize: panel.compact ? 17 : 20
         text: tile.icon
         color: tile.ink
     }
     Text {
-        anchors { left: parent.left; leftMargin: 48; right: indicator.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; leftMargin: panel.compact ? 40 : 48; right: indicator.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
         font.family: panel.settings.mono
-        font.pixelSize: 16
+        font.pixelSize: panel.ui.type.action
         text: tile.title
         color: tile.ink
         elide: Text.ElideRight
     }
     Rectangle {
         id: indicator
-        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-        width: 44; height: 24
+        anchors { right: parent.right; rightMargin: panel.ui.gap; verticalCenter: parent.verticalCenter }
+        width: panel.compact ? 38 : 44; height: panel.compact ? 20 : 24
         color: tile.active ? tile.ink : "transparent"
         Text {
             anchors.centerIn: parent
             font.family: panel.settings.mono
-            font.pixelSize: tile.status === "›" ? 22 : 14
+            font.pixelSize: tile.status === "›" ? panel.ui.type.glyph - 2 : panel.ui.type.body - 1
             text: tile.status
             color: !tile.active ? tile.ink : touch.pressed ? panel.paletteData.focused : panel.paletteData.bg
         }

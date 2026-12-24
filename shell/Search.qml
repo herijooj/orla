@@ -20,12 +20,12 @@ Item {
     }
     TextInput {
         id: field
-        x: 16; width: parent.width - 32; height: 48
+        x: 16; width: parent.width - 32; height: panel.ui.searchField
         focus: true
         Component.onCompleted: forceActiveFocus()
         verticalAlignment: TextInput.AlignVCenter
         font.family: panel.settings.mono
-        font.pixelSize: 18
+        font.pixelSize: panel.ui.type.title
         color: panel.paletteData.fg
         clip: true
         Accessible.name: 'Search applications'
@@ -46,14 +46,16 @@ Item {
         onModelChanged: currentIndex = 0
         delegate: Key {
             required property var modelData
-            width: results.width; height: 42
-            leftAligned: true; selected: ListView.isCurrentItem
+            width: results.width; height: panel.ui.searchRow
+            leftAligned: true; selected: ListView.isCurrentItem; size: panel.ui.type.action
             label: modelData.name
             onActivated: search.launch(modelData)
         }
         Text {
             x: 16; y: 10; color: panel.paletteData.fg
             visible: search.query && results.count === 0
+            font.family: panel.settings.mono
+            font.pixelSize: panel.ui.type.body
             text: 'No matching applications'
         }
     }

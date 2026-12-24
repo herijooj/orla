@@ -76,7 +76,7 @@ Picker {
         Row {
             width: parent.width
             ControlTile {
-                width: parent.width / 2; height: panel.barHeight
+                width: parent.width / 2; height: panel.ui.control
                 icon: "󰂯"; title: "Bluetooth"
                 active: devices.adapter?.enabled ?? false
                 enabled: !!devices.adapter && !pairJob.running

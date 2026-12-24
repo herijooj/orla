@@ -8,7 +8,7 @@ Picker {
     readonly property var source: Pipewire.defaultAudioSource
     PwObjectTracker { objects: audio.source ? [audio.source] : [] }
     header: ControlTile {
-        width: audio.width; height: panel.barHeight
+        width: audio.width; height: panel.ui.control
         title: "Microphone"
         icon: active ? "󰍬" : "󰍭"
         active: enabled && !audio.source.audio.muted

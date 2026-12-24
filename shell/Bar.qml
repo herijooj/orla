@@ -26,7 +26,7 @@ Item {
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
     readonly property int fixedUnits: (lanEnabled ? 6 : 5) - (panel.virtualInput ? 0 : 2) // includes overview
     readonly property bool compact: width < toolbar.rowHeight * (panel.workspaceCount + fixedUnits + 3 + devices.normalUnits)
-    readonly property int clockUnits: compact ? 1 : 3
+    readonly property int clockUnits: compact ? 1 : (panel.compact ? 4 : 3)
     readonly property int controlUnits: fixedUnits + clockUnits
     readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + devices.units + controlUnits))))
     readonly property int controlsWidth: controlUnits * unit
@@ -54,7 +54,7 @@ Item {
         selected: page !== "" && panel.menu === page
         onActivated: if (page) panel.toggle(page)
     }
-    Button { label: "󰍉"; page: "Overview"; size: 22; accessibleLabel: "Open windows" }
+    Button { label: "󰍉"; page: "Overview"; size: panel.ui.type.symbol; accessibleLabel: "Open windows" }
     ListView {
         id: spaces
         width: Math.max(0, Math.min(count * strip.unit, strip.width - strip.controlsWidth))
@@ -70,29 +70,29 @@ Item {
             label: String(index + 1)
             selected: spaces.currentIndex === index
             muted: !I3.workspaces.values.some(ws => ws.num === index + 1)
-            onActivated: panel.run("workspace", ["switch", label])
-            onHeld: panel.run("workspace", ["move", label])
+            onActivated: { panel.run("workspace", ["switch", label]); panel.showChrome() }
+            onHeld: { panel.run("workspace", ["move", label]); panel.showChrome() }
         }
     }
     Item { id: gap; width: Math.max(0, strip.width - spaces.width - strip.controlsWidth); height: 1 }
     Button {
         visible: panel.virtualInput
-        label: "󰟸"; page: "Touchpad"; size: 22
+        label: "󰟸"; page: "Touchpad"; size: panel.ui.type.symbol
         selected: panel.menu === "Touchpad" || panel.menu === "Keys"
         accessibleLabel: "Touchpad; hold for editing keys"
         onHeld: panel.toggle("Keys")
     }
     Button {
-        label: "󰍹"; size: 22
+        label: "󰍹"; size: panel.ui.type.symbol
         visible: strip.lanEnabled
         selected: strip.lanOn
         accessibleLabel: "LAN Mouse: tap to toggle, hold to switch sides"
-        onActivated: { panel.run("lanmouseToggle"); lmRefresh.restart() }
-        onHeld: panel.run("lanmouseCycle")
+        onActivated: { panel.run("lanmouseToggle", [], true); lmRefresh.restart() }
+        onHeld: panel.run("lanmouseCycle", [], true)
     }
     Button {
         visible: panel.virtualInput
-        label: strip.keyboardDisabled ? "󰌐" : "󰌌"; size: 24
+        label: strip.keyboardDisabled ? "󰌐" : "󰌌"; size: panel.ui.type.glyph
         selected: panel.oskVisible
         accessibleLabel: (panel.oskVisible ? "Hide" : "Show") + " keyboard; hold to "
             + (strip.keyboardDisabled ? "enable" : "disable") + " automatic opening"
@@ -101,7 +101,7 @@ Item {
     }
     Button {
         id: arrangeButton
-        label: "󰕰"; size: 23
+        label: "󰕰"; size: panel.ui.type.glyph - 1
         page: "Arrange"
         selected: panel.menu === "Arrange" || panel.menu === "Windows"
         accessibleLabel: "Arrange windows"
@@ -109,7 +109,7 @@ Item {
     Button {
         id: expandButton
         label: panel.isFullscreen ? "󰊔" : "󰊓"
-        size: 23
+        size: panel.ui.type.glyph - 1
         selected: panel.isFullscreen
         muted: !panel.hasWindow
         accessibleLabel: panel.isFullscreen ? "Restore layout" : "Expand focused window"
@@ -120,7 +120,7 @@ Item {
         selected: ["Settings", "Guide", "Tools", "Power"].includes(panel.menu)
         width: strip.unit * strip.clockUnits
         readonly property var battery: UPower.displayDevice
-        size: strip.compact ? 13 : 14
+        size: panel.compact ? 12 : (strip.compact ? panel.ui.type.secondary : panel.ui.type.body - 1)
         wrap: strip.compact
         label: (battery?.isPresent ? (UPower.onBattery ? "󰁾" : "󰂄") + (strip.compact ? "" : " ")
             + Math.round(battery.percentage * 100) + (strip.compact ? "%\n" : "%  ") : "")

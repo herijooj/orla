@@ -51,7 +51,7 @@ Item {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.family: panel.settings.mono
-                font.pixelSize: 14
+                font.pixelSize: panel.ui.type.body - 1
                 color: panel.paletteData.fg
             }
             Text {
@@ -60,7 +60,7 @@ Item {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 font.family: panel.settings.mono
-                font.pixelSize: 14
+                font.pixelSize: panel.ui.type.body - 1
                 color: panel.paletteData.fg
             }
         }

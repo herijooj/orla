@@ -32,10 +32,7 @@
             systemd.enable = true;
             config.bars = [];
           };
-          programs.orla = {
-            enable = true;
-            settings.revealMs = 5000;
-          };
+          programs.orla.enable = true;
         }
       ];
     };

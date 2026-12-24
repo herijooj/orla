@@ -16,7 +16,7 @@ Item {
     Key {
         id: symbol
         width: 60; height: slider.height
-        label: slider.label; size: 23
+        label: slider.label; size: panel.ui.type.glyph - 1
         selected: slider.iconSelected
         enabled: (slider.audio && slider.adjustable) || slider.iconToggle
         accessibleLabel: slider.iconAccessibleLabel || (slider.audio ? "Toggle mute" : "Brightness")

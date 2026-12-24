@@ -22,8 +22,8 @@ Item {
 
     readonly property int columns: width > height ? Math.ceil(Math.sqrt((panel.workspaceCount + 1) * 1.4)) : 2
     readonly property int rows: Math.ceil((panel.workspaceCount + 1) / columns)
-    readonly property int pad: 12
-    readonly property int gap: 12
+    readonly property int pad: panel.ui.gap
+    readonly property int gap: panel.ui.gap
     readonly property real cellWidth: Math.max(0, (width - 2 * pad - (columns - 1) * gap) / columns)
     readonly property real cellHeight: Math.max(0, (height - 2 * pad - (rows - 1) * gap) / rows)
 
@@ -206,7 +206,7 @@ Item {
                                     text: overview.title(thumbnail.modelData)
                                     color: thumbnail.ink
                                     font.family: panel.settings.mono
-                                    font.pixelSize: 14
+                                    font.pixelSize: panel.ui.type.body - 1
                                 }
                             }
                         }
@@ -218,7 +218,7 @@ Item {
                 id: header
                 x: 4; y: 4
                 width: Math.max(0, parent.width - 8)
-                height: Math.min(48, Math.max(0, parent.height - 8))
+                height: Math.min(panel.compact ? 36 : 48, Math.max(0, parent.height - 8))
                 readonly property bool pressed: overview.frozen !== null && gesture.pressed && !overview.pressedId && !overview.moved
                 readonly property bool inverted: (!!card.workspace?.active !== pressed) || card.highlighted
                 color: inverted ? panel.paletteData.focused : panel.paletteData.bg
@@ -227,7 +227,7 @@ Item {
                     text: card.num
                     color: header.inverted ? panel.paletteData.bg : panel.paletteData.fg
                     font.family: panel.settings.mono
-                    font.pixelSize: 18
+                    font.pixelSize: panel.ui.type.title
                 }
                 Accessible.role: Accessible.Button
                 Accessible.name: "Switch to workspace " + card.num
@@ -248,11 +248,11 @@ Item {
             Rectangle {
                 visible: card.windows.length > 0
                 anchors { right: header.right; top: header.top }
-                width: Math.min(64, Math.max(0, header.width - 28)); height: header.height
+                width: Math.min(panel.compact ? 56 : 64, Math.max(0, header.width - 28)); height: header.height
                 color: panel.paletteData.bg
                 Key {
                     anchors.fill: parent
-                    label: "List"; size: 14
+                    label: "List"; size: panel.ui.type.body - 1
                     selected: overview.selected === card.num
                     accessibleLabel: "List windows on workspace " + card.num
                     onActivated: overview.showList(card.num)
@@ -267,13 +267,13 @@ Item {
         clip: true
         Text {
             id: listHeading
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 12 }
-            height: 24
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: panel.ui.gap }
+            height: panel.compact ? 20 : 24
             text: "Workspace " + overview.selected
             elide: Text.ElideRight
             color: panel.paletteData.fg
             font.family: panel.settings.mono
-            font.pixelSize: 18
+            font.pixelSize: panel.ui.type.title
             Accessible.role: Accessible.Heading
             Accessible.name: text
         }
@@ -289,7 +289,7 @@ Item {
                 readonly property int workspaceNum: overview.selected
                 readonly property bool confirming: overview.closeId === modelData.id
                 width: ListView.view.width
-                height: 56
+                height: panel.ui.listRow
                 Key {
                     anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: close.left }
                     leftAligned: true
@@ -305,8 +305,8 @@ Item {
                 Key {
                     id: close
                     anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-                    width: Math.min(80, Math.max(48, parent.width * 0.44))
-                    size: 14
+                    width: Math.min(panel.compact ? 64 : 80, Math.max(panel.compact ? 44 : 48, parent.width * 0.44))
+                    size: panel.ui.type.body - 1
                     label: row.confirming ? "Confirm" : "Close"
                     selected: row.confirming
                     accessibleLabel: (row.confirming ? "Confirm closing " : "Close ") + overview.title(row.modelData)
@@ -320,7 +320,7 @@ Item {
                 elide: Text.ElideRight
                 color: panel.paletteData.fg
                 font.family: panel.settings.mono
-                font.pixelSize: 15
+                font.pixelSize: panel.ui.type.body
             }
         }
     }
@@ -329,7 +329,7 @@ Item {
         visible: overview.dragging
         z: 2
         width: Math.min(200, overview.width)
-        height: 32
+        height: panel.compact ? 28 : 32
         x: Math.max(0, Math.min(overview.width - width, overview.pointer.x - width / 2))
         y: Math.max(0, Math.min(overview.height - height, overview.pointer.y - height - 12))
         color: panel.paletteData.focused
@@ -341,7 +341,7 @@ Item {
             elide: Text.ElideRight
             color: panel.paletteData.bg
             font.family: panel.settings.mono
-            font.pixelSize: 14
+            font.pixelSize: panel.ui.type.body - 1
         }
     }
 }

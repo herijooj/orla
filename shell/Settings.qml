@@ -24,18 +24,18 @@ Column {
         }
     }
     Item {
-        width: parent.width; height: 56
+        width: parent.width; height: panel.ui.control
         Text {
-            anchors { left: parent.left; leftMargin: 16; right: estimate.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-            font.family: panel.settings.mono; font.pixelSize: 15
+            anchors { left: parent.left; leftMargin: panel.ui.gap * 2; right: estimate.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            font.family: panel.settings.mono; font.pixelSize: panel.ui.type.body
             elide: Text.ElideRight
             text: Qt.formatDate(clock.date, "ddd, d MMM")
             color: panel.paletteData.fg
         }
         Text {
             id: estimate
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            font.family: panel.settings.mono; font.pixelSize: 15
+            anchors { right: parent.right; rightMargin: panel.ui.gap * 2; verticalCenter: parent.verticalCenter }
+            font.family: panel.settings.mono; font.pixelSize: panel.ui.type.body
             text: controls.batteryText
             color: panel.paletteData.fg
         }
@@ -45,7 +45,7 @@ Column {
         readonly property bool showProfile: !(panel.settings.bar?.center ?? ["profile"]).includes("profile")
         readonly property bool showCard: panel.has("microsd")
         readonly property real tileWidth: width / (showProfile && showCard ? 2 : 1)
-        width: parent.width; height: showProfile || showCard ? 72 : 0
+        width: parent.width; height: showProfile || showCard ? (panel.compact ? 64 : 72) : 0
         ControlTile {
             visible: switches.showProfile
             width: switches.tileWidth; height: parent.height
@@ -63,5 +63,5 @@ Column {
             onActivated: reader.exec(panel.settings.commands.microsd.concat([active ? "off" : "on"]))
         }
     }
-    SystemPanel { width: parent.width; height: parent.height - 56 - switches.height }
+    SystemPanel { width: parent.width; height: parent.height - ui.control - switches.height }
 }

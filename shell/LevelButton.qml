@@ -13,22 +13,22 @@ Rectangle {
     Accessible.name: (volume ? "Volume " : "Brightness ") + readout.text
     Accessible.onPressAction: panel.toggle("Levels")
     Grid {
-        readonly property bool compact: button.width < 80
+        readonly property bool compact: button.width < 60
         anchors.centerIn: parent
         columns: compact ? 1 : 2
         horizontalItemAlignment: Grid.AlignHCenter
         verticalItemAlignment: Grid.AlignVCenter
-        spacing: compact ? 0 : 6
+        spacing: panel.compact ? 4 : (compact ? 0 : 6)
         opacity: button.enabled ? 1 : 0.5
         Text {
             text: button.icon
-            font.family: panel.settings.mono; font.pixelSize: parent.compact ? 18 : 22
+            font.family: panel.settings.mono; font.pixelSize: panel.compact ? 18 : panel.ui.type.symbol
             color: readout.color
         }
         Text {
             id: readout
             text: button.enabled ? Math.round(button.value) + "%" : "—"
-            font.family: panel.settings.mono; font.pixelSize: parent.compact ? 13 : 15
+            font.family: panel.settings.mono; font.pixelSize: panel.compact ? 12 : 15
             color: touch.pressed ? panel.paletteData.bg : panel.paletteData.fg
         }
     }
@@ -41,7 +41,6 @@ Rectangle {
         property bool held: false
         pressAndHoldInterval: 650
         onPressed: mouse => {
-            panel.holdChrome(true)
             startX = mouse.x; startLevel = button.value
             sliding = false; held = false
         }
@@ -58,10 +57,8 @@ Rectangle {
             else if (panel.has("autoBrightness")) button.device.toggle("autoBrightness")
         }
         onReleased: {
-            panel.holdChrome(false)
             if (!held && !sliding) panel.toggle("Levels")
         }
-        onCanceled: panel.holdChrome(false)
         onWheel: wheel => {
             button.device.adjust(button.volume, button.value + Math.sign(wheel.angleDelta.y) * 5)
             panel.showChrome()
