@@ -1,6 +1,6 @@
-# Orla in use
+# Orla on a Surface
 
-The desktop photo and the [original tap-and-hold demo](screenshots/hold.webp) are from my Surface. The other images show Orla running in an isolated Sway session with sample apps and windows. The wallpaper and installed applications aren't part of the shell.
+I took these screenshots on my Surface, running Orla at 125% scale. The overview uses a few temporary terminal windows with sample titles to show how Sway splits the screen. The wallpaper, installed apps and optional device controls reflect my setup.
 
 ## From the corner
 
@@ -27,6 +27,12 @@ In portrait, the same five workspaces and list fit into two columns instead of t
 ![Application drawer with search and a grid of launchers](screenshots/drawer.webp)
 
 Tap the applications button in the dock to open or close the drawer. Apps already in the dock don't take another slot. Hold an app to edit its position, pin it or drop it onto another app to create a folder. Drop at an edge to reorder. Search includes apps inside folders.
+
+## With the keyboard open
+
+![The overview and dock fit above the on-screen keyboard in landscape](screenshots/keyboard.webp)
+
+Tap the keyboard button to show or hide it. Hold it to change whether the keyboard opens automatically. The dock and workspace previews fit above the keyboard, so you can switch windows without putting it away.
 
 ## One button, two tools
 

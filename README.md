@@ -34,7 +34,7 @@ For a window that's too small to tap or hidden behind another, choose **List** o
 | --- | --- |
 | [![Application drawer and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![System tools and metrics](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
 
-The desktop photo is from my Surface. The overview and panels are real Orla captures from an isolated Sway session with sample data. See the [gallery](docs/GALLERY.md) for more gestures and the [roadmap](docs/ROADMAP.md) for what's next.
+These screenshots are from my Surface. The [gallery](docs/GALLERY.md) shows the same overview in portrait and with the on-screen keyboard open. See the [roadmap](docs/ROADMAP.md) for what's next.
 
 ## Try it
 
