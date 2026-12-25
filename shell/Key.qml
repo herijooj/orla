@@ -35,8 +35,21 @@ Rectangle {
         id: touch
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        pressAndHoldInterval: 650
-        onPressAndHold: key.held()
-        onClicked: mouse => mouse.button === Qt.RightButton ? key.held() : key.activated()
+        // Own hold timer instead of pressAndHold: synthesized touch presses
+        // get stolen/cancelled by ancestor gesture areas before
+        // pressAndHold can fire. A hold consumes the trailing click.
+        property bool heldFired: false
+        Timer {
+            id: holdTimer
+            interval: 650
+            onTriggered: { touch.heldFired = true; key.held() }
+        }
+        onPressed: mouse => { if (mouse.button === Qt.LeftButton) holdTimer.start() }
+        onReleased: holdTimer.stop()
+        onCanceled: { holdTimer.stop(); heldFired = false }
+        onClicked: mouse => {
+            if (heldFired) { heldFired = false; return }
+            mouse.button === Qt.RightButton ? key.held() : key.activated()
+        }
     }
 }

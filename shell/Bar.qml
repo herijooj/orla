@@ -25,10 +25,15 @@ Item {
     // Use the uncompressed count for the breakpoint to avoid a binding loop.
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
     readonly property int fixedUnits: (lanEnabled ? 6 : 5) - (panel.virtualInput ? 0 : 2) // includes overview
-    readonly property bool compact: width < toolbar.rowHeight * (panel.workspaceCount + fixedUnits + 3 + devices.normalUnits)
+    // "+" only makes sense from a workspace that has windows: on an empty
+    // workspace there is nothing to put on a new one, and the trailing
+    // empty slot itself is the "new workspace" already.
+    readonly property bool showPlus: (panel.settings.dynamicWorkspaces ?? false)
+        && (panel.workspaceTree?.workspaces?.some(ws => ws.active && ws.windows.length > 0) ?? false)
+    readonly property bool compact: width < toolbar.rowHeight * (panel.workspaceCount + (showPlus ? 1 : 0) + fixedUnits + 3 + devices.normalUnits)
     readonly property int clockUnits: compact ? 1 : (panel.compact ? 4 : 3)
     readonly property int controlUnits: fixedUnits + clockUnits
-    readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + devices.units + controlUnits))))
+    readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + (showPlus ? 1 : 0) + devices.units + controlUnits))))
     readonly property int controlsWidth: controlUnits * unit
     property bool keyboardDisabled: false
     Process {
@@ -74,7 +79,16 @@ Item {
             onHeld: { panel.run("workspace", ["move", label]); panel.showChrome() }
         }
     }
-    Item { id: gap; width: Math.max(0, strip.width - spaces.width - strip.controlsWidth); height: 1 }
+    Key {
+        id: plusButton
+        visible: strip.showPlus
+        width: strip.unit; height: strip.height
+        label: "+"
+        accessibleLabel: "New workspace"
+        onActivated: { panel.run("workspace", ["switch", "end"]); panel.showChrome() }
+        onHeld: { panel.run("workspace", ["move", "end"]); panel.showChrome() }
+    }
+    Item { id: gap; width: Math.max(0, strip.width - spaces.width - (plusButton.visible ? plusButton.width : 0) - strip.controlsWidth); height: 1 }
     Button {
         visible: panel.virtualInput
         label: "󰟸"; page: "Touchpad"; size: panel.ui.type.symbol

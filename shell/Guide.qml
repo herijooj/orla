@@ -15,8 +15,9 @@ Item {
             { label: "Drawer app", hint: "Hold to pin, or drag onto another app to group" },
             { label: "Reorder apps", hint: "Drop at an edge or tap two apps in Edit" },
             { gap: true, label: "Workspace number", hint: "Tap to switch; hold to move the window there" },
+            { dynamic: true, label: "+", hint: "New workspace at the end. Shown only on a workspace with windows; hold to move the window there" },
             { label: "Magnifier", hint: "Tap to open or close the overview" },
-            { label: "Overview", hint: "Tap a workspace to switch or a window to focus; drag a preview to another workspace to move it without following" },
+            { label: "Overview", hint: "Tap a workspace to switch or a window to focus; drag a preview to another workspace to move it without following. While dragging, drop on + for a new workspace" },
             { gap: true, label: "List", hint: "Tap on a workspace to see its windows, including hidden ones" },
             { label: "Window row", hint: "Tap to focus; tap Close, then Confirm to close" },
             { label: "Cancel close", hint: "Tap Cancel instead of Confirm" },
@@ -39,7 +40,7 @@ Item {
             { gap: true, label: "Reveal controls", hint: "Touch the top-left corner" },
             { label: "Hide controls", hint: "Tap outside or wait; controls stay visible on empty desktops" },
             { label: "Log out", hint: "Clock → power → Log out" }
-        ].filter(item => !item.virtual || panel.virtualInput)
+        ].filter(item => (!item.virtual || panel.virtualInput) && (!item.dynamic || panel.settings.dynamicWorkspaces))
         delegate: Row {
             required property var modelData
             width: ListView.view.width

@@ -93,7 +93,11 @@ Rectangle {
             }
             function open() {
                 panel.dismiss()
-                if (windows.length) {
+                if (windows.length === 1 && active === 0) {
+                    // Tapping the icon of the one focused window asks for
+                    // another instance, not a no-op self-activation.
+                    launchAnother()
+                } else if (windows.length) {
                     const next = windows[(active + 1) % windows.length]
                     if (next !== ToplevelManager.activeToplevel) panel.restoreLayout()
                     next.activate()
@@ -136,6 +140,7 @@ Rectangle {
                 id: touch
                 anchors.fill: parent
                 property bool sorting: false
+                property bool held: false
                 property bool moved: false
                 property bool pinGesture: false
                 property point origin
@@ -145,22 +150,36 @@ Rectangle {
                 preventStealing: directDrag || sorting
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 pressAndHoldInterval: 650
+                // Own hold timer instead of MouseArea.pressAndHold: synthesized
+                // touch presses get stolen/cancelled by ancestor gesture
+                // areas before pressAndHold can fire.
+                Timer {
+                    id: holdTimer
+                    interval: 600
+                    onTriggered: { touch.sorting = true; touch.held = true }
+                }
                 onPressed: mouse => {
                     directDrag = mouse.source === Qt.MouseEventNotSynthesized
                     origin = Qt.point(mouse.x, mouse.y)
                     moved = false
                     pinGesture = false
                     sorting = false
+                    held = false
+                    if (mouse.button === Qt.LeftButton && task.app?.id) holdTimer.start()
                 }
                 onPressAndHold: mouse => {
-                    if (mouse.button === Qt.LeftButton && task.app?.id && !moved) sorting = true
+                    if (mouse.button === Qt.LeftButton && task.app?.id && !moved) { sorting = true; held = true }
                 }
                 onPositionChanged: mouse => {
                     if (!(mouse.buttons & Qt.LeftButton) || (!sorting && !directDrag)) return
                     const dx = mouse.x - origin.x, dy = mouse.y - origin.y
-                    if (Math.hypot(dx, dy) > (directDrag ? 7 : 12)) {
+                    // Once the hold has engaged, ordinary finger drift must
+                    // not convert "New window" into a drag: require a
+                    // deliberate swipe of most of a tile.
+                    if (Math.hypot(dx, dy) > (directDrag ? 7 : (held ? panel.ui.tile * 0.75 : 12))) {
                         moved = true
                         sorting = true
+                        holdTimer.stop()
                     }
                     if (!moved) return
                     pinGesture = !!task.app?.id && dy < -(panel.ui.tileHeight - 16) && Math.abs(dx) < 40
@@ -169,8 +188,9 @@ Rectangle {
                     const point = mapToItem(tasks.contentItem, mouse.x, mouse.y)
                     tray.dropIndex = tasks.indexAt(point.x, point.y)
                 }
-                onCanceled: { sorting = false; tray.dropIndex = -1 }
+                onCanceled: { holdTimer.stop(); sorting = false; tray.dropIndex = -1 }
                 onReleased: {
+                    holdTimer.stop()
                     if (!sorting) return
                     const target = tray.dropIndex
                     tray.dropIndex = -1
@@ -180,6 +200,10 @@ Rectangle {
                     else tray.moveItem(task.index, target)
                 }
                 onClicked: mouse => {
+                    // A hold already consumed this press (release launched a
+                    // new window / toggled pin / reordered): do not also
+                    // focus-cycle the running windows.
+                    if (held) { held = false; return }
                     if (moved) return
                     if (mouse.button === Qt.RightButton) {
                         if (task.app?.id) panel.toggleFavorite(task.app.id)

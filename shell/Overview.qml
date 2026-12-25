@@ -7,6 +7,20 @@ Item {
 
     readonly property var live: panel.workspaceTree?.workspaces ?? []
     readonly property var workspaces: frozen ?? live
+    // Keep the active workspace visible without reflowing the grid mid-drag.
+    readonly property var visibleWorkspaces: panel.hideEmptyWorkspaces
+        ? workspaces.filter(ws => ws.windows.length > 0 || ws.active)
+        : workspaces
+    readonly property var emptyDestinations: panel.hideEmptyWorkspaces
+        ? [...workspaces.filter(ws => ws.windows.length === 0 && !ws.active),
+           ...(panel.settings.dynamicWorkspaces ? [{ num: workspaces.length + 1, plus: true }] : [])]
+        : []
+    readonly property int visibleCount: visibleWorkspaces.length
+    readonly property bool showEmptyDestinations: dragging && panel.hideEmptyWorkspaces && emptyDestinations.length > 0
+    readonly property real emptyCellWidth: emptyDestinations.length > 0
+        ? Math.max(0, (width - 2 * pad - (emptyDestinations.length - 1) * gap) / emptyDestinations.length)
+        : 0
+    readonly property real emptyCellHeight: panel.ui.control
     property var frozen: null
     property int selection: 0
     readonly property int selected: selection || workspaces.find(ws => ws.active)?.num || 1
@@ -20,8 +34,8 @@ Item {
     property bool moved: false
     property int drop: 0
 
-    readonly property int columns: width > height ? Math.ceil(Math.sqrt((panel.workspaceCount + 1) * 1.4)) : 2
-    readonly property int rows: Math.ceil((panel.workspaceCount + 1) / columns)
+    readonly property int columns: width > height ? Math.ceil(Math.sqrt((visibleCount + 1) * 1.4)) : 2
+    readonly property int rows: Math.ceil((visibleCount + 1) / columns)
     readonly property int pad: panel.ui.gap
     readonly property int gap: panel.ui.gap
     readonly property real cellWidth: Math.max(0, (width - 2 * pad - (columns - 1) * gap) / columns)
@@ -29,11 +43,18 @@ Item {
 
     function cellX(index) { return pad + (index % columns) * (cellWidth + gap) }
     function cellY(index) { return pad + Math.floor(index / columns) * (cellHeight + gap) }
+    function emptyCellX(index) { return pad + index * (emptyCellWidth + gap) }
+    function emptyCellY() { return height - emptyCellHeight - pad }
     function workspaceAt(point) {
-        for (let index = 0; index < panel.workspaceCount; ++index) {
+        if (showEmptyDestinations) for (let index = 0; index < emptyDestinations.length; ++index) {
+            const x = emptyCellX(index), y = emptyCellY()
+            if (point.x >= x && point.x < x + emptyCellWidth && point.y >= y && point.y < y + emptyCellHeight)
+                return emptyDestinations[index].num
+        }
+        for (let index = 0; index < visibleWorkspaces.length; ++index) {
             const x = cellX(index), y = cellY(index)
             if (point.x >= x && point.x < x + cellWidth && point.y >= y && point.y < y + cellHeight)
-                return index + 1
+                return visibleWorkspaces[index].num
         }
         return 0
     }
@@ -102,7 +123,7 @@ Item {
         const tap = !moved && workspaceAt(point) === num
         reset()
         if (target && hasWindow(num, id)) {
-            panel.sway("[con_id=" + id + "] move container to workspace number " + target)
+            panel.run("workspace", ["send", String(target), String(id)], true)
             showList(target)
         } else if (tap) {
             if (id) focusWindow(num, id)
@@ -118,12 +139,13 @@ Item {
     onCellHeightChanged: reset()
 
     Repeater {
-        model: panel.workspaceCount
+        model: visibleWorkspaces
         delegate: Rectangle {
             id: card
             required property int index
-            readonly property int num: index + 1
-            readonly property var workspace: overview.workspaces[index]
+            required property var modelData
+            readonly property int num: modelData.num
+            readonly property var workspace: modelData
             readonly property var windows: workspace?.windows ?? []
             readonly property bool highlighted: overview.drop === num
             x: overview.cellX(index)
@@ -262,7 +284,7 @@ Item {
     }
 
     Item {
-        x: overview.cellX(panel.workspaceCount); y: overview.cellY(panel.workspaceCount)
+        x: overview.cellX(overview.visibleCount); y: overview.cellY(overview.visibleCount)
         width: overview.cellWidth; height: overview.cellHeight
         clip: true
         Text {
@@ -321,6 +343,41 @@ Item {
                 color: panel.paletteData.fg
                 font.family: panel.settings.mono
                 font.pixelSize: panel.ui.type.body
+            }
+        }
+    }
+
+    Item {
+        id: emptyDestinationsRow
+        visible: overview.showEmptyDestinations
+        x: overview.pad
+        y: overview.emptyCellY()
+        width: overview.width - 2 * overview.pad
+        height: overview.emptyCellHeight
+        z: 1
+        Row {
+            anchors.fill: parent
+            spacing: overview.gap
+            Repeater {
+                model: overview.emptyDestinations
+                delegate: Rectangle {
+                    required property int index
+                    required property var modelData
+                    width: overview.emptyCellWidth
+                    height: emptyDestinationsRow.height
+                    color: panel.paletteData.bg
+                    border.width: overview.drop === modelData.num ? 3 : 1
+                    border.color: panel.paletteData.fg
+                    Text {
+                        anchors.fill: parent
+                        text: modelData.plus ? "+" : modelData.num
+                        color: panel.paletteData.fg
+                        font.family: panel.settings.mono
+                        font.pixelSize: panel.ui.type.title
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
             }
         }
     }

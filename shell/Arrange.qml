@@ -150,13 +150,12 @@ Item {
         const g = gesture, id = g.win?.id, d = g.divider
         const valid = g.num === active?.num && g.stamp === layoutStamp && panel.menu === "Arrange"
         if (valid && !mode) selectedId = windowAt(point)?.id === id ? id ?? 0 : 0
-        let command = ""
+        let command = "", send = null
         if (valid && mode === "move" && canMove(windows.find(win => win.id === id))) {
             // With a layer holding keyboard focus Sway can follow a moved
             // container. Arrange is a send-only gesture: stay on its source.
             if (drop >= 1 && drop <= panel.workspaceCount)
-                command = "[con_id=" + id + "] move container to workspace number " + drop
-                    + "; workspace --no-auto-back-and-forth number " + g.num
+                send = { target: drop, id: id }
             else if (edge && allowEdges) command = "[con_id=" + id + "] move " + edge
             else if (canMove(windows.find(win => win.id === swapId)))
                 command = "[con_id=" + id + "] swap container with con_id " + swapId
@@ -168,10 +167,10 @@ Item {
         }
         const directional = !!edge
         reset()
-        if (command) {
+        if (command || send) {
             // Resizes made outside Arrange may emit no event. Validate again
             // against a snapshot requested after release, not just the cached tree.
-            queued = { command, stamp: g.stamp, num: g.num, directional }
+            queued = { command, send, stamp: g.stamp, num: g.num, directional }
             verifyTimeout.restart()
             tree.refresh()
         }
@@ -184,7 +183,8 @@ Item {
         verifyTimeout.stop()
         if (panel.menu !== "Arrange" || !visible || edit.num !== active?.num
                 || edit.stamp !== layoutStamp || (edit.directional && !allowEdges) || fullscreen || panel.isFullscreen) return
-        panel.sway(edit.command)
+        if (edit.send) panel.run("workspace", ["send", String(edit.send.target), String(edit.send.id)], true)
+        else panel.sway(edit.command)
         tree.refresh()
         followup.restart()
     }

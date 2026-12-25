@@ -133,6 +133,7 @@ in {
     if sensors
     then commands
     else removeAttrs commands ["rotation" "autoBrightness"];
+  hideEmptyWorkspaces = false;
   mono = "JetBrainsMono Nerd Font Mono";
   fontFile = "${pkgs.nerd-fonts.jetbrains-mono}/share/fonts/truetype/NerdFonts/JetBrainsMono/JetBrainsMonoNerdFontMono-Regular.ttf";
   colors = {

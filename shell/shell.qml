@@ -46,6 +46,7 @@ PanelWindow {
     // workstation lean; "touch" preserves >=48 px touch targets. Text sizes
     // follow home/profiles/typography.nix's calibrated scale.
     readonly property bool compact: settings.density === "compact"
+    readonly property bool hideEmptyWorkspaces: settings.hideEmptyWorkspaces ?? false
     readonly property var ui: {
         const c = compact
         return {
@@ -84,7 +85,12 @@ PanelWindow {
     readonly property int rowHeight: settings.rowHeight ?? ui.row
     readonly property int workspaceCount: {
         const base = Math.max(1, settings.workspaceCount ?? 5)
-        // Ignore scratchpads and sparse, high-numbered utility workspaces.
+        // Dynamic workspaces (hosts running sway-workspace-manager): slots
+        // are positions 1..N of the occupied workspaces, not fixed numbers
+        // up to a configured maximum. Ignore scratchpads and sparse,
+        // high-numbered utility workspaces.
+        if (settings.dynamicWorkspaces)
+            return Math.max(1, I3.workspaces.values.filter(ws => ws.num >= 1 && ws.num <= 32).length)
         if (!(settings.extraWorkspaces ?? settings.desktopMode)) return base
         return I3.workspaces.values.reduce((n, ws) => ws.num <= 32 ? Math.max(n, ws.num) : n, base)
     }

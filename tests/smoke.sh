@@ -36,7 +36,7 @@ mv test.qml Apps.qml
 # all actions still enter through the isolated compositor's seat.
 awk '/id: arrange$/ {print; print "    readonly property var smokeCanvas: canvas"; print "    readonly property var smokeTargets: targets"; next}1' Arrange.qml > test.qml
 mv test.qml Arrange.qml
-awk '/id: toolbar$/ {print; print "    readonly property var smokeButtons: [arrangeButton, expandButton, devices]"; next}1' Bar.qml > test.qml
+awk '/id: toolbar$/ {print; print "    readonly property var smokeButtons: [arrangeButton, expandButton, devices]"; print "    readonly property int smokeSpaceCount: spaces.count"; next}1' Bar.qml > test.qml
 mv test.qml Bar.qml
 awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}
      /readonly property bool oskVisible:/ {print "    property bool oskVisible: false"; next}1' shell.qml > test.qml
@@ -77,11 +77,15 @@ cat > probe.qml.inc <<'QML'
         }
         function probe(): string {
             const o = panel.menu === "Overview" ? page.item : null
-            const cells = []
-            if (o) for (let i = 0; i <= panel.workspaceCount; ++i) {
+            const cells = [], emptyCells = []
+            if (o) for (let i = 0; i <= o.visibleCount; ++i) {
                 const p = o.mapToItem(panel.contentItem, o.cellX(i), o.cellY(i))
                 cells.push({ x: Math.round(p.x + o.cellWidth / 2), y: Math.round(panel.topHeight + p.y + o.cellHeight / 2),
                     right: Math.round(p.x + o.cellWidth), top: Math.round(panel.topHeight + p.y) })
+            }
+            if (o) for (let i = 0; i < o.emptyDestinations.length; ++i) {
+                const p = o.mapToItem(panel.contentItem, o.emptyCellX(i), o.emptyCellY())
+                emptyCells.push({ x: Math.round(p.x + o.emptyCellWidth / 2), y: Math.round(panel.topHeight + p.y + o.emptyCellHeight / 2) })
             }
             const connection = panel.menu === "ConnectionsPanel" ? page.item : null
             const tabs = connection?.smokeTabs
@@ -120,7 +124,9 @@ cat > probe.qml.inc <<'QML'
                 drawer: dock.visible && drawer ? point(drawer, drawer.width / 2, drawer.height / 2) : null,
                 bg: panel.settings.colors.dark.bg,
                 centered: dock.x * 2 + dock.width === panel.width, tree: panel.settings.commands.tree.length,
-                ws: panel.workspaceTree.workspaces, cells, drop: o?.drop, closeId: o?.closeId, pressed: o?.pressedId, pointer: o?.pointer })
+                ws: panel.workspaceTree.workspaces, visibleWs: o?.visibleWorkspaces.map(ws => ws.num),
+                emptyWs: o?.emptyDestinations.map(ws => ws.num), emptyCells, spaceCount: panel.statusBar.smokeBar.smokeSpaceCount,
+                cells, drop: o?.drop, closeId: o?.closeId, pressed: o?.pressedId, dragging: o?.dragging, pointer: o?.pointer })
         }
 QML
 awk '/target: "tablet"/ {print; while ((getline line < "probe.qml.inc") > 0) print line; next}1' shell.qml > test.qml
@@ -421,6 +427,25 @@ done
 sway 'workspace number 11' >/dev/null
 expect '.ws[10].active and (.cells|length)==12'
 echo 'Additional workspace passed'
+# Hide empty workspace cards in the overview without removing bar shortcuts.
+jq '.hideEmptyWorkspaces=true' "$profile" > "$profile.new"
+mv "$profile.new" "$profile"
+kill "$shell"; wait "$shell" || true
+orla >> "$HOME/orla.log" 2>&1 & shell=$!
+sleep .3
+ipc overview
+expect '.visibleWs == [1,11] and (.cells|length)==3 and .spaceCount==11 and (.emptyWs|length)==9'
+# Drag the surviving window to an empty destination without moving the cards.
+center 0
+printf 'drag\n' >&"${PAD[1]}"
+expect '.pressed>0'
+read -r x y < <(jq -r '.emptyCells[0] | [.x,.y] | @tsv' <<<"$state")
+read -r x1 y1 < <(jq -r '.cells[0] | [.x,.y] | @tsv' <<<"$state")
+printf 'move %d %d\n' "$((x-x1))" "$((y-y1))" >&"${PAD[1]}"
+expect '.drop==2 and .dragging'
+printf 'drag\n' >&"${PAD[1]}"
+expect '.ws[1].windows[0].title=="survivor" and (.dragging|not)'
+echo 'Empty workspace cards hidden; bar shortcuts and empty drag targets retained'
 if grep -E '(ERROR|CRITICAL).*qml|ReferenceError|TypeError|SyntaxError|Failed to load configuration|Binding loop|Invalid Sway tree|Cannot assign|is not a type' "$HOME/orla.log"; then exit 1; fi
 TEST
 then
