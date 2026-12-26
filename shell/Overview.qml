@@ -83,7 +83,7 @@ Item {
         panel.dismiss()
     }
     function closeWindow(num, id) {
-        if (closeId !== id) {
+        if (!panel.compact && closeId !== id) {
             closeId = id
             return
         }
@@ -329,6 +329,7 @@ Item {
                     anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
                     width: Math.min(panel.compact ? 64 : 80, Math.max(panel.compact ? 44 : 48, parent.width * 0.44))
                     size: panel.ui.type.body - 1
+                    clickOnly: panel.compact
                     label: row.confirming ? "Confirm" : "Close"
                     selected: row.confirming
                     accessibleLabel: (row.confirming ? "Confirm closing " : "Close ") + overview.title(row.modelData)

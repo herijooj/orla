@@ -24,7 +24,7 @@ Item {
     // Stack readouts inside their buttons before sacrificing touch area.
     // Use the uncompressed count for the breakpoint to avoid a binding loop.
     readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
-    readonly property int fixedUnits: (lanEnabled ? 6 : 5) - (panel.virtualInput ? 0 : 2) // includes overview
+    readonly property int fixedUnits: lanEnabled ? 1 : 0
     // "+" only makes sense from a workspace that has windows: on an empty
     // workspace there is nothing to put on a new one, and the trailing
     // empty slot itself is the "new workspace" already.
@@ -35,13 +35,6 @@ Item {
     readonly property int controlUnits: fixedUnits + clockUnits
     readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + (showPlus ? 1 : 0) + devices.units + controlUnits))))
     readonly property int controlsWidth: controlUnits * unit
-    property bool keyboardDisabled: false
-    Process {
-        id: keyboardMode
-        command: panel.settings.commands.keyboardMode ?? []
-        running: panel.virtualInput
-        stdout: StdioCollector { onStreamFinished: strip.keyboardDisabled = text.trim() === "disabled" }
-    }
     property bool lanOn: false
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Process {
@@ -59,7 +52,6 @@ Item {
         selected: page !== "" && panel.menu === page
         onActivated: if (page) panel.toggle(page)
     }
-    Button { label: "󰍉"; page: "Overview"; size: panel.ui.type.symbol; accessibleLabel: "Open windows" }
     ListView {
         id: spaces
         width: Math.max(0, Math.min(count * strip.unit, strip.width - strip.controlsWidth))
@@ -69,14 +61,52 @@ Item {
         model: panel.workspaceCount
         currentIndex: (I3.focusedWorkspace?.num ?? 1) - 1
         delegate: Key {
+            id: slot
             required property int index
+            readonly property string position: String(index + 1)
+            readonly property var ws: panel.workspaceTree?.workspaces[index]
             width: strip.unit
             height: strip.height
-            label: String(index + 1)
+            label: ""
+            accessibleLabel: "Workspace " + position
             selected: spaces.currentIndex === index
-            muted: !I3.workspaces.values.some(ws => ws.num === index + 1)
-            onActivated: { panel.run("workspace", ["switch", label]); panel.showChrome() }
-            onHeld: { panel.run("workspace", ["move", label]); panel.showChrome() }
+            onActivated: { panel.run("workspace", ["switch", position]); panel.showChrome() }
+            onHeld: { panel.run("workspace", ["move", position]); panel.showChrome() }
+
+            // Fit wide displays into a squarer frame, preserving split ratios on each axis.
+            Rectangle {
+                id: miniature
+                readonly property var bounds: slot.ws?.rect ?? panel.screen
+                readonly property real sourceWidth: bounds.width || panel.screen.width
+                readonly property real sourceHeight: bounds.height || panel.screen.height
+                readonly property real aspect: Math.max(0.8, Math.min(1.25, sourceWidth / sourceHeight))
+                readonly property real scaleX: width / sourceWidth
+                readonly property real scaleY: height / sourceHeight
+                readonly property color ink: slot.inverted ? panel.paletteData.bg : panel.paletteData.fg
+                anchors.centerIn: parent
+                height: Math.round(Math.min(slot.height - (panel.compact ? 10 : 14),
+                    (slot.width - (panel.compact ? 8 : 12)) / aspect))
+                width: Math.round(height * aspect)
+                color: "transparent"
+                border.color: ink
+                opacity: slot.ws?.windows.length || slot.selected ? 1 : 0.4
+                clip: true
+                Repeater {
+                    model: slot.ws?.windows ?? []
+                    Rectangle {
+                        required property var modelData
+                        readonly property var r: modelData.rect
+                        readonly property real px: (r.x - miniature.bounds.x) * miniature.scaleX
+                        readonly property real py: (r.y - miniature.bounds.y) * miniature.scaleY
+                        x: Math.round(px)
+                        y: Math.round(py)
+                        width: Math.max(1, Math.round(px + r.width * miniature.scaleX) - x)
+                        height: Math.max(1, Math.round(py + r.height * miniature.scaleY) - y)
+                        border.color: miniature.ink
+                        color: modelData.focused ? miniature.ink : "transparent"
+                    }
+                }
+            }
         }
     }
     Key {
@@ -90,44 +120,12 @@ Item {
     }
     Item { id: gap; width: Math.max(0, strip.width - spaces.width - (plusButton.visible ? plusButton.width : 0) - strip.controlsWidth); height: 1 }
     Button {
-        visible: panel.virtualInput
-        label: "󰟸"; page: "Touchpad"; size: panel.ui.type.symbol
-        selected: panel.menu === "Touchpad" || panel.menu === "Keys"
-        accessibleLabel: "Touchpad; hold for editing keys"
-        onHeld: panel.toggle("Keys")
-    }
-    Button {
         label: "󰍹"; size: panel.ui.type.symbol
         visible: strip.lanEnabled
         selected: strip.lanOn
         accessibleLabel: "LAN Mouse: tap to toggle, hold to switch sides"
         onActivated: { panel.run("lanmouseToggle", [], true); lmRefresh.restart() }
         onHeld: panel.run("lanmouseCycle", [], true)
-    }
-    Button {
-        visible: panel.virtualInput
-        label: strip.keyboardDisabled ? "󰌐" : "󰌌"; size: panel.ui.type.glyph
-        selected: panel.oskVisible
-        accessibleLabel: (panel.oskVisible ? "Hide" : "Show") + " keyboard; hold to "
-            + (strip.keyboardDisabled ? "enable" : "disable") + " automatic opening"
-        onActivated: panel.run("toggleKeyboard", [], true)
-        onHeld: if (!keyboardMode.running) keyboardMode.exec(panel.settings.commands.keyboardMode.concat(["toggle"]))
-    }
-    Button {
-        id: arrangeButton
-        label: "󰕰"; size: panel.ui.type.glyph - 1
-        page: "Arrange"
-        selected: panel.menu === "Arrange" || panel.menu === "Windows"
-        accessibleLabel: "Arrange windows"
-    }
-    Button {
-        id: expandButton
-        label: panel.isFullscreen ? "󰊔" : "󰊓"
-        size: panel.ui.type.glyph - 1
-        selected: panel.isFullscreen
-        muted: !panel.hasWindow
-        accessibleLabel: panel.isFullscreen ? "Restore layout" : "Expand focused window"
-        onActivated: if (panel.hasWindow) panel.toggleExpand()
     }
     Button {
         page: "Settings"

@@ -29,11 +29,11 @@ Keep automatic tiling, five workspaces, one top-left reveal corner and direct ac
 - [x] Preserve 48 px toolbar targets with compact readouts, shorten touchpad labels and center icons in narrow window previews.
 - [ ] Verify compact toolbar readability with a real battery and test narrow displays with the keyboard open.
 
-## 4. Arrange mode
+## 4. Split handles
 
-- [x] Overlay the current layout; select a window without sending touches through it.
-- [x] Resize dividers, swap tiled windows and move in a direction or to another workspace. Test nested splits and both orientations in headless Sway.
-- [ ] Check floating and tabbed layouts on hardware before retiring the existing panel. Keep direct manipulation limited to supported tiled layouts.
+- [x] Replace Arrange with live split handles and per-tile actions.
+- [x] Test nested splits, resizing, rotation, swaps, workspace moves, expand and hold-to-close in headless Sway.
+- [ ] Evaluate handle visibility and pointer targets on a compact keyboard workstation.
 
 ## 5. Drawer and polish
 

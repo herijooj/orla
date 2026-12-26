@@ -10,31 +10,35 @@ I want the whole screen when I'm reading a paper. When I open a notebook beside 
 
 Orla is the setup I use. Take it as it is, change a button, or use the source as the starting point for something very different.
 
-## Five workspaces, at a glance
+## Workspaces at a glance
 
 [![Orla’s workspace overview with tiled windows, empty workspaces and a window list](docs/screenshots/overview.webp)](docs/GALLERY.md#workspace-overview)
 
-Tap the magnifying glass to see where everything is. The previews follow the actual layout without showing the contents of your windows. Tap a window to focus it, or drag it to another workspace and let Sway fit it into place. You stay in the overview, so you can move several windows in a row.
+The top bar shows miniature layouts instead of workspace numbers. The active workspace is inverted and its focused tile is filled. The bottom magnifier toggles Search. Open Overview with the optional Super+Tab binding to see larger previews without showing window contents. Tap a window to focus it, or drag it to another workspace and let Sway fit it into place. You stay in the overview, so you can move several windows in a row.
 
-For a window that's too small to tap or hidden behind another, choose **List** on its workspace. Tap its title to focus it, or **Close → Confirm** to close just that window. [See the portrait layout and gestures](docs/GALLERY.md#workspace-overview).
+For a window that's too small to tap or hidden behind another, choose **List** on its workspace. Tap its title to focus it, or **Close → Confirm** to close just that window (**Close** alone in compact mode). [See the portrait layout and gestures](docs/GALLERY.md#workspace-overview).
 
-## Arrange the current workspace
+## Split handles
 
-Tap **Arrange** (the tiled icon beside **Expand**) to work on the layout without sending touches through to the apps. Tap a window to select it, then **Focus** to return to that window. Drag a divider to resize a split, or drag a tiled window onto another to swap them. Drop on a workspace number to send the window there without following it.
+Drag the outlined black-and-white circle between tiles to resize them live, or double-tap to equalize. The white half faces the focused side of a pair. Hold or right-click the circle for **↻** rotate, **⇄** swap and **=** equalize. Each tile also gets its own controls. Choose **↗** to move that window, then a workspace number or **+** on dynamic profiles. Tap the middle button to expand the tile. On tiles and the bottom bar, hold **×** for 650 ms to close in touch mode, or click **×** once in compact desktop mode. Right-clicking **×** never closes a window. Escape or tap outside to cancel.
 
-On a single display, arrows appear along the edges during a drag. Dropping on one asks Sway to move the window one step in that direction, which can change the split. Changes take effect on release; **Done** exits without undoing them. **Focused window controls** opens the original panel for the window Sway has focused, including floating, tabbed and fullscreen layouts.
+For three tiles in a row, rotate the circle between the two you want above and below each other. The other tile stays beside them. Rotate the inner circle again to change only that pair, or the outer circle to turn the larger split.
+
+Set `"autoSplit": true` to split the previously focused tile along its longer dimension when a new tiled window opens next to it. Wide tiles become columns and tall tiles become rows. Leave it off if a separate autotiling daemon manages placement.
+
+The handles don't reserve any screen space. They disappear in fullscreen, while shell menus are open, or when floating windows are present.
 
 ## How it works
 
 - Touch the **upper-left corner**. The bar and dock appear over your work. Tap outside to dismiss. On an empty workspace they stay visible.
 - Drag brightness or volume sideways, use a mouse wheel, or tap for sliders. Hold volume to mute. Hold brightness for automatic adjustment on supported hardware.
 - Tap Wi-Fi or Bluetooth to open the corresponding device list. Hold Wi-Fi for advanced settings or Bluetooth to toggle the adapter. The battery and clock open system tools and power controls.
-- Tap a number to change workspaces. Hold it to send the focused window there and follow it.
+- Tap a miniature layout to change workspaces. Hold it to send the focused window there and follow it.
 - Tap a dock icon to launch, focus or cycle windows. Hold and release for another window where supported. Hold and drag sideways to reorder pinned apps, or upward to pin or unpin.
 - Tap the applications button in the dock to open or close the drawer. Search, arrange apps and create folders there. Apps already in the dock don't take another slot in the drawer.
 - Tap the keyboard to show or hide it manually. Hold to switch automatic opening on or off. Hold the touchpad button for editing keys.
 - Tap the power profile to cycle through power saver (leaf), balanced (gauge) and performance (rocket, if supported).
-- Tap Expand to zoom into one window or restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
+- Tap Expand beside × on the bottom bar to zoom into one window or restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
 
 | Applications | System |
 | --- | --- |
@@ -85,7 +89,7 @@ On NixOS you can also import `inputs.orla.nixosModules.default` and set `program
 
 ### Layout and input
 
-Settings are independent: `"density": "compact"` selects leaner bar, dock, panel and drawer dimensions for a keyboard workstation (default `"touch"` keeps larger touch targets; `"rowHeight"` can still override just the bar row), `"virtualInput": false` hides the virtual keyboard and touchpad buttons, and `"workspaceCount": 10, "extraWorkspaces": true` shows ten numbered slots plus additional active workspaces, and `"hideEmptyWorkspaces": true` hides empty workspace cards in the overview while keeping the numbered bar shortcuts. None of these settings disables mouse, keyboard or touch input. The bar and dock appear together during search, on empty workspaces, or when revealed from the top-left corner, and stay until dismissed with Escape or an outside tap. Escape closes menus without forwarding the key to the focused app. The default remains five workspaces and touch controls. `"dynamicWorkspaces": true` (with a workspace command implementing positional semantics, e.g. sway-workspace-manager) shows only the occupied workspaces renumbered 1..N, plus a "+" key on occupied workspaces that appends one new workspace; holding "+" moves the window there, and Overview offers a "+" drop card while dragging. Use a workspace command that supports your chosen range; the bundled tablet helper targets five.
+Settings are independent: `"density": "compact"` selects leaner bar, dock, panel and drawer dimensions for a keyboard workstation (default `"touch"` keeps larger touch targets; `"rowHeight"` can still override just the bar row), `"virtualInput": false` hides the virtual keyboard and touchpad buttons, and `"workspaceCount": 10, "extraWorkspaces": true` shows ten layout slots plus additional active workspaces, and `"hideEmptyWorkspaces": true` hides empty workspace cards in the overview while keeping the top-bar layouts. None of these settings disables mouse, keyboard or touch input. The bar and dock appear together during search, on empty workspaces, or when revealed from the top-left corner, and stay until dismissed with Escape or an outside tap. Escape closes menus without forwarding the key to the focused app. The default remains five workspaces and touch controls. `"dynamicWorkspaces": true` (with a workspace command implementing positional semantics, e.g. sway-workspace-manager) shows only the occupied workspaces renumbered 1..N, plus a "+" key on occupied workspaces that appends one new workspace; holding "+" moves the window there, and Overview offers a "+" drop card while dragging. Use a workspace command that supports your chosen range; the bundled tablet helper targets five.
 
 On any device, drag a dock icon sideways with the mouse without waiting. Right-click an app to pin or unpin it. The relative order of pinned apps survives a restart; moving running apps does not pin them. On the same device, touch uses hold-and-drag so you can still swipe to scroll.
 

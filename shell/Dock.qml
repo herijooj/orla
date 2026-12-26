@@ -1,13 +1,23 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
 
 Rectangle {
     id: tray
     color: panel.paletteData.bg
-    border.color: panel.paletteData.inactive
-    radius: 22
-    width: Math.min(panel.width - 4 * panel.ui.tilePad - 4, 2 * (panel.ui.tile + 2 * panel.ui.tilePad) + groups.length * panel.ui.tile)
+    width: panel.width
+    property bool keyboardDisabled: false
+    Process {
+        id: keyboardMode
+        command: panel.settings.commands.keyboardMode ?? []
+        running: panel.virtualInput
+        stdout: StdioCollector { onStreamFinished: tray.keyboardDisabled = text.trim() === "disabled" }
+    }
+    component Action: Key {
+        width: panel.ui.tile; height: tray.height
+        size: panel.ui.type.symbol
+    }
     property int dropIndex: -1
     property var sessionOrder: []
     function moveItem(from, to) {
@@ -43,26 +53,68 @@ Rectangle {
         for (const [key, group] of items) result.push(Object.assign({key}, group))
         return result
     }
-    Key {
-        x: panel.ui.tilePad; anchors.verticalCenter: parent.verticalCenter
-        width: panel.ui.tile; height: panel.ui.tileHeight; radius: panel.ui.tileRadius
+    Action {
+        id: drawerButton
         label: "󰀻"; size: panel.compact ? 22 : 28; accessibleLabel: "Applications"
         selected: panel.menu === "Apps"
         onActivated: panel.toggle("Apps")
     }
-    Key {
-        anchors { right: parent.right; rightMargin: panel.ui.tilePad; verticalCenter: parent.verticalCenter }
-        width: panel.ui.tile; height: panel.ui.tileHeight; radius: panel.ui.tileRadius
+    Action {
+        id: searchButton
+        anchors.left: drawerButton.right
+        label: "󰍉"; accessibleLabel: "Search"
+        selected: panel.menu === "Search"
+        onActivated: panel.toggle("Search")
+    }
+    Action {
+        visible: panel.virtualInput
+        anchors.right: padButton.left
+        label: tray.keyboardDisabled ? "󰌐" : "󰌌"; size: panel.ui.type.glyph
+        selected: panel.oskVisible
+        accessibleLabel: (panel.oskVisible ? "Hide" : "Show") + " keyboard; hold to "
+            + (tray.keyboardDisabled ? "enable" : "disable") + " automatic opening"
+        onActivated: panel.run("toggleKeyboard", [], true)
+        onHeld: if (!keyboardMode.running) keyboardMode.exec(panel.settings.commands.keyboardMode.concat(["toggle"]))
+    }
+    Action {
+        id: padButton
+        visible: panel.virtualInput
+        anchors.right: expandButton.left
+        label: "󰟸"
+        selected: panel.menu === "Touchpad" || panel.menu === "Keys"
+        accessibleLabel: "Touchpad; hold for editing keys"
+        onActivated: panel.toggle("Touchpad")
+        onHeld: panel.toggle("Keys")
+    }
+    Action {
+        id: expandButton
+        anchors.right: closeButton.left
+        label: panel.isFullscreen ? "󰊔" : "󰊓"
+        size: panel.ui.type.glyph
+        selected: panel.isFullscreen
+        muted: !panel.hasWindow
+        accessibleLabel: panel.isFullscreen ? "Restore layout" : "Expand focused window"
+        onActivated: if (panel.hasWindow) panel.toggleExpand()
+    }
+    Action {
+        id: closeButton
+        anchors.right: parent.right
         label: hint.running ? "Hold ×" : "×"
         size: hint.running ? (panel.compact ? 11 : 14) : (panel.compact ? 22 : 28)
-        accessibleLabel: "Hold to close the focused window"
-        onActivated: hint.restart()
-        onHeld: panel.run("close")
+        clickOnly: panel.compact
+        holdOnly: !panel.compact
+        accessibleLabel: panel.compact ? "Close the focused window" : "Hold to close the focused window"
+        onActivated: panel.compact ? panel.run("close") : hint.restart()
+        onHeld: if (!panel.compact) panel.run("close")
         Timer { id: hint; interval: 1600 }
     }
     ListView {
         id: tasks
-        anchors { left: parent.left; right: parent.right; leftMargin: panel.ui.tile + 2 * panel.ui.tilePad; rightMargin: panel.ui.tile + 2 * panel.ui.tilePad; verticalCenter: parent.verticalCenter }
+        readonly property int start: searchButton.x + searchButton.width + panel.ui.tilePad
+        readonly property int endX: expandButton.x - (panel.virtualInput ? 2 : 0) * panel.ui.tile - panel.ui.tilePad
+        width: Math.max(0, Math.min(count * panel.ui.tile, endX - start))
+        x: Math.max(start, Math.min((tray.width - width) / 2, endX - width))
+        anchors.verticalCenter: parent.verticalCenter
         height: panel.ui.tileHeight
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds

@@ -28,15 +28,15 @@ cd "$XDG_CONFIG_HOME/orla/shell"
 # drawer clicks still go through the headless compositor.
 awk '/id: connections$/ {print; print "    readonly property var smokeTabItem: content.item"; print "    readonly property var smokeTabs: tabs"; next}1' ConnectionsPanel.qml > test.qml
 mv test.qml ConnectionsPanel.qml
-awk '/accessibleLabel: "Applications"$/ {print; print "        objectName: \"smokeDrawerButton\""; next}1' Dock.qml > test.qml
+awk '/id: tray$/ {print; print "    readonly property var smokeExpand: expandButton"; next}
+/accessibleLabel: "Applications"$/ {print; print "        objectName: \"smokeDrawerButton\""; next}1' Dock.qml > test.qml
 mv test.qml Dock.qml
 awk '/id: drawer$/ {print; print "    property alias smokeField: field.text"; next}1' Apps.qml > test.qml
 mv test.qml Apps.qml
 # IDs are private to their QML component. Expose geometry only in this copy;
 # all actions still enter through the isolated compositor's seat.
-awk '/id: arrange$/ {print; print "    readonly property var smokeCanvas: canvas"; print "    readonly property var smokeTargets: targets"; next}1' Arrange.qml > test.qml
-mv test.qml Arrange.qml
-awk '/id: toolbar$/ {print; print "    readonly property var smokeButtons: [arrangeButton, expandButton, devices]"; print "    readonly property int smokeSpaceCount: spaces.count"; next}1' Bar.qml > test.qml
+awk '/id: toolbar$/ {print; print "    readonly property var smokeDevices: devices"; print "    readonly property int smokeSpaceCount: spaces.count"; print "    readonly property var smokeLayout: spaces.currentItem?.smokeSize"; next}
+/id: slot$/ {print; print "            readonly property var smokeSize: [miniature.width, miniature.height]"; next}1' Bar.qml > test.qml
 mv test.qml Bar.qml
 awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}
      /readonly property bool oskVisible:/ {print "    property bool oskVisible: false"; next}1' shell.qml > test.qml
@@ -90,32 +90,13 @@ cat > probe.qml.inc <<'QML'
             const connection = panel.menu === "ConnectionsPanel" ? page.item : null
             const tabs = connection?.smokeTabs
             const drawer = dock.children.find(item => item.objectName === "smokeDrawerButton")
-            const a = panel.menu === "Arrange" ? page.item : null
-            const canvas = a?.smokeCanvas
-            const targets = a?.smokeTargets
-            const awindows = canvas ? a.windows.map(win => {
-                const r = a.area(win.rect)
-                return { id: win.id, point: point(canvas, r.x + r.width / 2, r.y + r.height / 2) }
-            }) : []
-            const lines = canvas ? a.dividers.map(line => {
-                const r = a.area(line)
-                return { axis: line.axis, point: point(canvas, r.x + r.width / 2, r.y + r.height / 2) }
-            }) : []
-            const buttons = panel.statusBar.smokeBar.smokeButtons
-            const centers = buttons.map(b => {
-                const p = b.mapToItem(panel.statusBar.contentItem, b.width / 2, b.height / 2)
-                return [Math.round(p.x), Math.round(p.y)]
-            })
+            const devices = panel.statusBar.smokeBar.smokeDevices
             return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
+                splits: splits.lines, opened: splits.opened, moving: splits.moving,
                 favorites: panel.favorites, tasks: dock.groups.map(group => group.key), dropIndex: dock.dropIndex,
                 hits: panel.menu === 'Search' ? page.item?.matches.length : null,
-                arrangeButton: centers[0], expand: centers[1], devicesX: centers[2][0], unit: buttons[0].width, fullscreen: panel.isFullscreen,
-                arrange: a ? { selected: a.selectedId, busy: a.busy, gesture: !!a.gesture, mode: a.mode, drop: a.drop,
-                    edge: a.edge, edges: canvas ? { up: point(canvas, canvas.width / 2, 20),
-                        left: point(canvas, 20, canvas.height / 2) } : null,
-                    swap: a.swapId, windows: awindows, lines,
-                    targets: targets.children.filter(child => child.num !== undefined).map(child => ({ num: child.num,
-                        point: point(child, child.width / 2, child.height / 2) })) } : null,
+                expand: point(dock.smokeExpand, dock.smokeExpand.width/2, dock.smokeExpand.height/2),
+                devicesX: Math.round(devices.x + devices.width/2), unit: devices.unit, fullscreen: panel.isFullscreen,
                 peeking: panel.peeking, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
@@ -126,6 +107,7 @@ cat > probe.qml.inc <<'QML'
                 centered: dock.x * 2 + dock.width === panel.width, tree: panel.settings.commands.tree.length,
                 ws: panel.workspaceTree.workspaces, visibleWs: o?.visibleWorkspaces.map(ws => ws.num),
                 emptyWs: o?.emptyDestinations.map(ws => ws.num), emptyCells, spaceCount: panel.statusBar.smokeBar.smokeSpaceCount,
+                mini: panel.statusBar.smokeBar.smokeLayout,
                 cells, drop: o?.drop, closeId: o?.closeId, pressed: o?.pressedId, dragging: o?.dragging, pointer: o?.pointer })
         }
 QML
@@ -143,7 +125,7 @@ cat > "$work/dbus.conf" <<'DBUS'
   </policy>
 </busconfig>
 DBUS
-if ! timeout 120 dbus-run-session --config-file="$work/dbus.conf" -- bash -eu -o pipefail <<'TEST'
+if ! timeout 160 dbus-run-session --config-file="$work/dbus.conf" -- bash -eu -o pipefail <<'TEST'
 # Wi-Fi enables scanning on load; route all device D-Bus clients to the test bus.
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 sway -c "$HOME/sway.conf" > "$HOME/sway.log" 2>&1 & sw=$!
@@ -183,17 +165,6 @@ expect_tree(){
 cursor(){ sway "seat seat0 cursor $*" >/dev/null; }
 center(){ cursor set "$(jq -r ".cells[$1].x" <<<"$state")" "$(jq -r ".cells[$1].y" <<<"$state")"; }
 tap(){ cursor press button1; cursor release button1; }
-# Wait for Qt to observe both ends of each virtual-pointer gesture.
-drag_at(){
-  local x1=$1 y1=$2 x2=$3 y2=$4 condition=$5
-  cursor set "$x1" "$y1"
-  printf 'drag\n' >&"${PAD[1]}"
-  expect '.arrange.gesture'
-  printf 'move %d %d\n' "$((x2-x1))" "$((y2-y1))" >&"${PAD[1]}"
-  expect "$condition"
-  printf 'drag\n' >&"${PAD[1]}"
-  expect '(.arrange.gesture|not)'
-}
 tap_at(){
   local x y
   read -r x y < <(jq -er "$1 | @tsv" <<<"$state")
@@ -210,7 +181,7 @@ alacritty --title survivor -e sleep 180 > "$HOME/survivor.log" 2>&1 &
 expect '.ws[0].windows[0].title=="survivor"'
 for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   if [[ $width == 1024 ]]; then swaymsg -s "$SWAYSOCK" 'output HEADLESS-1 transform 90' >/dev/null; fi
-  for page in Overview Arrange Settings Levels ConnectionsPanel Audio Guide Tools Power Touchpad Windows Keys; do
+  for page in Overview Settings Levels ConnectionsPanel Audio Guide Tools Power Touchpad Keys; do
     ipc open "$page"
     expect_page "$page"
     if [[ $page == ConnectionsPanel ]]; then
@@ -267,16 +238,61 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   cursor set "$(jq '.cells[5].right-44' <<<"$state")" "$(jq '.cells[5].top+68' <<<"$state")"
   tap; expect ".closeId==$target and .ws[2].windows[0].id==$target"
   tap; expect '([.ws[].windows[].title]==["survivor"]) and .ws[0].active'
-  # The bar toggle is the overview's only explicit dismiss control.
-  cursor set 24 24; tap; expect '.menu==""'
-  echo "$width: switch, focus, drag, confirm close, toggle passed"
+  # The magnifier opens Search even from Overview, then toggles it off.
+  cursor set "$(jq '.drawer[0]+.tile' <<<"$state")" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
+  tap; expect '.menu==""'
+  ipc reveal; expect '.top==48'
+  if [[ $width == 1536 ]]; then expect '.mini==[43,34]'; else expect '.mini==[27,34]'; fi
+  cursor set "$(jq '.unit*1.5|floor' <<<"$state")" 24; tap; expect '.ws[1].active'
+  cursor set "$(jq '.unit/2|floor' <<<"$state")" 24; tap; expect '.ws[0].active'
+  ipc dismiss
+  echo "$width: switch, focus, drag, confirm close, search and workspace layouts passed"
 
   # Check the two toolbar actions independently with real tiled clients.
   alacritty --title arrange-peer -e sleep 180 > "$HOME/arrange-peer.log" 2>&1 &
   expect '([.ws[0].windows[].title] | sort)==["arrange-peer","survivor"]'
   survivor=$(jq -r '.ws[0].windows[] | select(.title=="survivor") | .id' <<<"$state")
   peer=$(jq -r '.ws[0].windows[] | select(.title=="arrange-peer") | .id' <<<"$state")
+  ipc dismiss; expect '(.splits|length)==1'
+  handle(){
+    read -r sx sy axis < <(jq -r '.splits[0] | [(.x+.width/2|round),(.y+.height/2|round),.axis] | @tsv' <<<"$state")
+    cursor set "$sx" "$sy"
+  }
+  split_menu(){ sleep .2; handle; sleep .06; cursor press button3; cursor release button3; expect '.opened==0'; }
+  tile_button(){
+    local tx ty
+    read -r tx ty < <(jq -r --argjson id "$1" '.ws[].windows[] | select(.id==$id) | .rect | [(.x+.width/2|round),(.y+.height/2|round)] | @tsv' <<<"$state")
+    cursor set "$((tx+$2))" "$ty"
+  }
+  rotate_split(){
+    split_menu
+    if [[ $axis == x ]]; then cursor set "$sx" "$((sy-76))"; else cursor set "$((sx-76))" "$sy"; fi
+    tap; expect ".opened==-1 and .splits[0].axis!=\"$axis\" and (.splits|length)==1"
+  }
+  rotate_split; rotate_split
+  split_menu; first=$(jq '.splits[0].id' <<<"$state"); tap
+  expect ".opened==-1 and .splits[0].other==$first"
+  split_menu; tap; expect ".opened==-1 and .splits[0].id==$first"
+  sleep .55; handle; sleep .1; printf 'drag\n' >&"${PAD[1]}"; sleep .15
+  dimension=width; if [[ $axis == y ]]; then dimension=height; fi
+  before=$(jq '.splits[0].before' <<<"$state")
+  printf 'move 90 90\n' >&"${PAD[1]}"
+  expect_tree ".. | objects | select(.id?==$first) | .rect.$dimension > $before+60"
+  expect '.splits[0] | .before > .after+100'
+  printf 'move -30 -30\n' >&"${PAD[1]}"
+  expect_tree ".. | objects | select(.id?==$first) | .rect.$dimension < $before+75 and .rect.$dimension > $before+50"
+  printf 'drag\n' >&"${PAD[1]}"
+  expect '.splits[0] | .before > .after+100'
+  split_menu
+  if [[ $axis == x ]]; then cursor set "$sx" "$((sy+76))"; else cursor set "$((sx+76))" "$sy"; fi
+  tap; expect '.opened==-1 and ((.splits[0].before-.splits[0].after|abs)<=2)'
+  split_menu
+  tile_button "$(jq '.splits[0].other' <<<"$state")" -68
+  tap; expect '.moving==.splits[0].other'
+  wtype -s 100 -k Escape -s 100; expect '.opened==-1 and .moving==0'
+  echo "$width: split handle rotation, swap, resize, equalize and move picker passed"
   cursor set 24 8; tap; expect '.drawer!=null and .top==48'
+  expect '.expand[1]==.drawer[1] and .expand[0]==.width-1.5*.tile'
   tap_at '.expand'; expect '.fullscreen and .menu==""'
   # Top-layer surfaces can report visible but be hidden behind fullscreen.
   # Simulate the keyboard signal and prove the dock actually receives taps.
@@ -287,51 +303,19 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   ipc keyboard false
   ipc dismiss; cursor set 24 8; tap; expect '.drawer!=null'
   tap_at '.expand'; expect '(.fullscreen|not) and .menu==""'
-  cursor set 24 8; tap; expect '.drawer!=null'
-  tap_at '.arrangeButton'; expect '.menu=="Arrange" and .loaded and (.fullscreen|not)'
-  expect '.menu=="Arrange" and (.arrange.busy|not) and (.arrange.windows|length)==2 and (.arrange.lines|length)>0 and (.arrange.targets|length)==5'
+  expect '(.splits|length)==1'
   expect_tree "[.. | objects | select(.id? == $survivor or .id? == $peer) | .fullscreen_mode] | length==2 and all(.==0)"
 
-  # Selection is local to the page; tapping must not focus/swap a Sway view.
-  tap_at ".arrange.windows[] | select(.id==$survivor) | .point"
-  expect ".arrange.selected==$survivor"
-  expect_tree "[.. | objects | select(.id? == $survivor) | .focused] == [false]"
-
-  read -r x1 y1 < <(jq -er ".arrange.windows[] | select(.id==$survivor) | .point | @tsv" <<<"$state")
-  read -r x2 y2 < <(jq -er ".arrange.windows[] | select(.id==$peer) | .point | @tsv" <<<"$state")
-  before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $survivor or .id? == $peer) | {id,rect}] | sort_by(.id)")
-  drag_at "$x1" "$y1" "$x2" "$y2" ".arrange.mode==\"move\" and .arrange.swap==$peer"
-  expect_tree "([.. | objects | select(.id? == $survivor) | .rect][0]) == $(jq -c ".[] | select(.id==$peer) | .rect" <<<"$before") and ([.. | objects | select(.id? == $peer) | .rect][0]) == $(jq -c ".[] | select(.id==$survivor) | .rect" <<<"$before")"
-  expect '(.arrange.busy|not) and (.arrange.lines|length)>0'
-
-  # Drag the actual divider, then compare Sway's geometry, not a UI flag.
-  read -r axis x1 y1 < <(jq -er '.arrange.lines[0] | [.axis, .point[]] | @tsv' <<<"$state")
-  before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $survivor) | .rect][0]")
-  x2=$x1; y2=$y1
-  if [[ $axis == x ]]; then x2=$((x1+40)); else y2=$((y1+40)); fi
-  drag_at "$x1" "$y1" "$x2" "$y2" '.arrange.mode=="resize"'
-  expect_tree "([.. | objects | select(.id? == $survivor) | .rect][0]) != $before"
-  expect '(.arrange.busy|not) and (.arrange.windows|length)==2'
-
-  # Moving to an edge should reorient the layout on the same output.
-  edge=up; newaxis=y; layout=splitv
-  if [[ $axis == y ]]; then edge=left; newaxis=x; layout=splith; fi
-  read -r x1 y1 < <(jq -er ".arrange.windows[] | select(.id==$peer) | .point | @tsv" <<<"$state")
-  read -r x2 y2 < <(jq -er ".arrange.edges.$edge | @tsv" <<<"$state")
-  drag_at "$x1" "$y1" "$x2" "$y2" ".arrange.mode==\"move\" and .arrange.edge==\"$edge\""
-  expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==1 and .layout==\"$layout\") | .. | objects | select(.id? == $survivor or .id? == $peer)] | length==2"
-  expect "(.arrange.busy|not) and (.arrange.windows|length)==2 and ([.arrange.lines[].axis] == [\"$newaxis\"])"
-
-  read -r x1 y1 < <(jq -er ".arrange.windows[] | select(.id==$peer) | .point | @tsv" <<<"$state")
-  read -r x2 y2 < <(jq -er '.arrange.targets[] | select(.num==3) | .point | @tsv' <<<"$state")
-  drag_at "$x1" "$y1" "$x2" "$y2" '.arrange.mode=="move" and .arrange.drop==3'
+  # Send the peer through the tile's picker to the middle of five slots.
+  split_menu; tile_button "$peer" -68; tap; expect ".moving==$peer"
+  tile_button "$peer" 0; sleep .15; tap
   expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==3) | .. | objects | select(.id? == $peer)] | length==1"
-  expect ".menu==\"Arrange\" and .ws[0].active and .ws[2].windows[0].id==$peer"
+  expect ".opened==-1 and .ws[0].active and .ws[2].windows[0].id==$peer"
   ipc dismiss
   sway "[con_id=$peer] kill" >/dev/null
   expect_tree "[.. | objects | select(.id? == $peer)] | length==0"
   expect '([.ws[].windows[].title]==["survivor"]) and .ws[0].active'
-  echo "$width: Expand, Arrange, select, swap, resize, edge and workspace move passed"
+  echo "$width: Expand, restore and workspace move passed"
 
   # Create a nested split with a second perpendicular divider. This fixture
   # uses Sway only for setup; the resize itself is another real pointer drag.
@@ -344,14 +328,21 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   expect '([.ws[0].windows[].title] | sort)==["arrange-nested","arrange-third","survivor"]'
   third=$(jq -r '.ws[0].windows[] | select(.title=="arrange-third") | .id' <<<"$state")
   expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==1) | .. | objects | select(.layout? == \"splith\" and ([.. | objects | select(.id? == $survivor or .id? == $third)] | length)==2)] | length>0"
-  ipc open Arrange
-  expect '.menu=="Arrange" and .loaded and (.arrange.busy|not) and (.arrange.windows|length)==3 and ([.arrange.lines[].axis] | unique | sort)==["x","y"]'
-  read -r x1 y1 < <(jq -er '.arrange.lines[] | select(.axis=="y") | .point | @tsv' <<<"$state" | head -n1)
+  expect '([.splits[].axis] | sort)==["x","y"]'
+  read -r x1 y1 < <(jq -er '.splits[] | select(.axis=="y") | [(.x+.width/2|round),(.y|round)] | @tsv' <<<"$state")
   before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $nested) | .rect][0]")
-  drag_at "$x1" "$y1" "$x1" "$((y1+35))" '.arrange.mode=="resize"'
+  sleep .25; cursor set "$x1" "$y1"; sleep .1
+  printf 'drag\n' >&"${PAD[1]}"; sleep .15
+  printf 'move 0 35\n' >&"${PAD[1]}"; sleep .15
+  printf 'drag\n' >&"${PAD[1]}"
   expect_tree "([.. | objects | select(.id? == $nested) | .rect][0]) != $before"
   ipc dismiss
-  sway "[con_id=$nested] kill; [con_id=$third] kill" >/dev/null
+  expect ".splits[0].y > $y1+20"
+  split_menu; tile_button "$nested" 68; tap; sleep .2
+  expect '.opened==0 and (.ws[0].windows|length)==3'
+  cursor press button1; sleep .85; cursor release button1
+  expect '.opened==-1 and (.ws[0].windows|length)==2'
+  sway "[con_id=$third] kill" >/dev/null
   expect_tree "[.. | objects | select(.id? == $nested or .id? == $third)] | length==0"
   expect '([.ws[].windows[].title]==["survivor"]) and .ws[0].active'
   echo "$width: nested split resize passed"
@@ -368,13 +359,14 @@ mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
 expect ".top==0 and .drawer==null and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
 ipc reveal; expect '.peeking'
-cursor set 20 18; tap; expect '.menu=="Overview"'
+if [[ $density == compact ]]; then expect '.mini==[25,20]'; fi
+cursor set "$((tile*3/2))" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
 sleep 2
 tap; expect '.menu=="" and .drawer!=null'
 sleep 2
 expect '.top>0 and .drawer!=null'
 cursor set 700 500; tap; expect '.top==0 and .drawer==null'
-for page in Overview Arrange Apps Settings Levels ConnectionsPanel Audio Tools Power Windows; do
+for page in Overview Apps Settings Levels ConnectionsPanel Audio Tools Power; do
   ipc open "$page"
   expect ".menu==\"$page\" and .loaded and .top==$height and .drawer!=null and ((.devicesX-(.width/2)|abs)<=1)"
   wtype -s 100 -k Escape -s 100
@@ -384,8 +376,8 @@ for name in Alpha Beta Gamma; do ipc pinTest "orla-$name"; done
 ipc search
 expect '.menu=="Search" and .hits==0 and .drawer!=null and .tasks[:3]==["orla-Alpha","orla-Beta","orla-Gamma"]'
 # Drag a pin immediately, before the tablet hold delay. A drag must not launch.
-read -r dx dy < <(jq -r '.drawer | @tsv' <<<"$state")
-cursor set "$((dx+tile))" "$dy"
+read -r dx dy < <(jq -r '[(.width - (.tasks|length)*.tile + .tile)/2, .drawer[1]] | @tsv' <<<"$state")
+cursor set "$dx" "$dy"
 printf 'drag\n' >&"${PAD[1]}"
 sleep .08
 printf 'move %d 0\n' "$((2*tile))" >&"${PAD[1]}"
@@ -398,7 +390,7 @@ expect '.favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.fav
 echo "$count workspaces: three pins, immediate drag and persisted order passed"
 ipc search; expect '.menu=="Search" and .hits==0'
 # Reposition the running terminal without adding it to the saved pins.
-cursor set "$((dx+4*tile))" "$dy"
+cursor set "$((dx+3*tile))" "$dy"
 printf 'drag\n' >&"${PAD[1]}"
 sleep .08
 printf 'move %d 0\n' "$((-3*tile))" >&"${PAD[1]}"
@@ -446,6 +438,62 @@ expect '.drop==2 and .dragging'
 printf 'drag\n' >&"${PAD[1]}"
 expect '.ws[1].windows[0].title=="survivor" and (.dragging|not)'
 echo 'Empty workspace cards hidden; bar shortcuts and empty drag targets retained'
+# Compact dynamic profile: the + destination is position N+1, not a fixed slot.
+kill "$shell"; wait "$shell" || true
+sway 'workspace number 1' >/dev/null
+alacritty --title split-left -e sleep 60 > "$HOME/split-left.log" 2>&1 &
+alacritty --title split-right -e sleep 60 > "$HOME/split-right.log" 2>&1 &
+jq '.dynamicWorkspaces=true' "$profile" > "$profile.new"; mv "$profile.new" "$profile"
+orla >> "$HOME/orla.log" 2>&1 & shell=$!
+expect '(.splits|length)==1 and .spaceCount==2'
+split_menu
+tile_button "$(jq '.splits[0].other' <<<"$state")" -44
+tap; expect '.moving==.splits[0].other'
+moved=$(jq '.moving' <<<"$state")
+sleep .15
+tile_button "$moved" 44
+# Let the compositor deliver pointer motion to the newly mapped picker.
+sleep .1
+tap; expect ".ws[0].active and .ws[2].windows[0].id==$moved and (.splits|length)==0"
+echo 'Split move to dynamic + passed'
+# Turn only the right pair of a flat three-column workspace into rows.
+sway 'workspace number 4; layout splith' >/dev/null
+open_tile(){
+  alacritty --title "$1" -e sleep 60 > "$HOME/$1.log" 2>&1 &
+  expect "any(.ws[]; .active and any(.windows[]; .title==\"$1\"))"
+}
+open_tile flat-A; open_tile flat-B; open_tile flat-C
+expect '(.splits|length)==2 and all(.splits[]; .axis=="x")'
+sleep .25
+read -r sx sy < <(jq -r '.splits[1] | [(.x|round),(.y+.height/2|round)] | @tsv' <<<"$state")
+cursor set "$sx" "$sy"; cursor press button3; cursor release button3; expect '.opened==1'
+cursor set "$sx" "$((sy-48))"; tap
+expect '.opened==-1 and [.splits[].axis]==["x","y"] and .splits[1].x>=.splits[0].x'
+echo 'Manual grouping of adjacent tiles passed'
+kill "$shell"; wait "$shell" || true
+jq '.autoSplit=true' "$profile" > "$profile.new"; mv "$profile.new" "$profile"
+sway 'workspace number 5' >/dev/null
+orla >> "$HOME/orla.log" 2>&1 & shell=$!
+expect '.ws[4].active'
+open_tile auto-A; open_tile auto-B
+expect '(.splits|length)==1 and .splits[0].axis=="x"'
+open_tile auto-C
+expect '[.splits[].axis]==["x","y"] and .splits[1].x>=.splits[0].x and .splits[0].before==768'
+echo 'Automatic nested split on the focused side passed'
+# The outer handle must expose separate controls for both nested leaves.
+leaf=$(jq '.ws[4].windows[] | select(.title=="auto-B") | .id' <<<"$state")
+split_menu; tile_button "$leaf" 0; tap
+expect ".fullscreen and any(.ws[4].windows[]; .id==$leaf and .fullscreen)"
+sway "[con_id=$leaf] fullscreen disable; [title=auto-A] focus" >/dev/null
+expect '(.fullscreen|not) and (.splits|length)==2'
+split_menu; tile_button "$leaf" 44
+cursor press button3; cursor release button3
+expect '.opened==-1 and (.ws[4].windows|length)==3'
+split_menu; tile_button "$leaf" 44; tap
+expect '.opened==-1 and ([.ws[4].windows[].title]|sort)==["auto-A","auto-C"]'
+ipc reveal; expect '.drawer!=null'
+tap_at '[.width-.tile/2,.drawer[1]]'; expect '(.ws[4].windows|length)==1'
+echo 'Compact tile and bottom bar single-click close passed'
 if grep -E '(ERROR|CRITICAL).*qml|ReferenceError|TypeError|SyntaxError|Failed to load configuration|Binding loop|Invalid Sway tree|Cannot assign|is not a type' "$HOME/orla.log"; then exit 1; fi
 TEST
 then

@@ -1,6 +1,36 @@
 .pragma library
 
-function dividers(root, num) {
+// A layout command changes the entire parent. For three or more siblings,
+// wrap just the requested neighbors instead. Target a leaf with a temporary
+// private mark so the move cannot cross outputs or enter an unrelated group.
+function splitCommand(d, axis) {
+    if (d.pair) return "[con_id=" + d.id + "] layout " + (axis === "x" ? "splith" : "splitv");
+    if (!d.leftLeaf && !d.rightLeaf) return "";
+    const anchor = d.leftLeaf ? d.id : d.other;
+    const child = d.leftLeaf ? d.other : d.id;
+    const mark = "_orla_split_" + anchor + "_" + child;
+    const swap = "[con_id=" + anchor + "] swap container with con_id " + child;
+    const commands = ["[con_id=" + anchor + "] split " + (axis === "x" ? "h" : "v") + ", mark --add " + mark,
+        "[con_id=" + child + "] move container to mark " + mark,
+        "[con_id=" + anchor + "] unmark " + mark];
+    if (!d.leftLeaf) commands.push(swap);
+    return commands.join("; ");
+}
+
+// Only handle a newly mapped tiled view next to the previously focused leaf.
+// Use its old dimensions: Sway has already shared its space with the new view.
+function autoSplit(root, previous, current, id) {
+    if (!previous || !current || previous.num !== current.num || !current.active) return "";
+    const old = previous.windows.find(w => w.focused && !w.floating && !w.fullscreen);
+    if (!old || previous.windows.some(w => w.id === id)) return "";
+    const line = dividers(root, current.num, true).find(d => d.leftLeaf && d.rightLeaf &&
+        ((d.id === old.id && d.other === id) || (d.id === id && d.other === old.id)));
+    if (!line) return "";
+    const axis = old.rect.width >= old.rect.height ? "x" : "y";
+    return line.pair && line.axis === axis ? "" : splitCommand(line, axis);
+}
+
+function dividers(root, num, handles = false) {
     const result = [];
 
     function findWorkspace(node) {
@@ -34,6 +64,10 @@ function dividers(root, num) {
             (node.type !== "workspace" && node.fullscreen_mode);
     }
 
+    function focused(node) {
+        return node.focused || (node.nodes || []).some(focused);
+    }
+
     function walk(node) {
         if (excluded(node)) return;
         if (node.layout === "tabbed" || node.layout === "stacking" ||
@@ -62,6 +96,15 @@ function dividers(root, num) {
                         x: x, y: (ra.y + ra.height + rb.y) / 2,
                         width: width, height: 0,
                         before: ra.height, after: rb.height });
+                }
+                if (handles) {
+                    const line = result[result.length - 1];
+                    line.other = b.id;
+                    line.parentId = node.id;
+                    line.pair = children.length === 2;
+                    line.leftLeaf = !a.nodes?.length;
+                    line.rightLeaf = !b.nodes?.length;
+                    line.firstFocused = focused(a);
                 }
             }
         }

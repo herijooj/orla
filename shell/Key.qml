@@ -6,6 +6,8 @@ Rectangle {
     property string accessibleLabel: label
     property bool selected: false
     property bool muted: false
+    property bool holdOnly: false
+    property bool clickOnly: false
     property bool leftAligned: false
     property bool wrap: false
     property int size: panel.ui.type.action
@@ -34,7 +36,8 @@ Rectangle {
     MouseArea {
         id: touch
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        acceptedButtons: key.holdOnly || key.clickOnly ? Qt.LeftButton : Qt.LeftButton | Qt.RightButton
+        onExited: if (key.holdOnly) holdTimer.stop()
         // Own hold timer instead of pressAndHold: synthesized touch presses
         // get stolen/cancelled by ancestor gesture areas before
         // pressAndHold can fire. A hold consumes the trailing click.
@@ -44,7 +47,7 @@ Rectangle {
             interval: 650
             onTriggered: { touch.heldFired = true; key.held() }
         }
-        onPressed: mouse => { if (mouse.button === Qt.LeftButton) holdTimer.start() }
+        onPressed: mouse => { if (!key.clickOnly && mouse.button === Qt.LeftButton) holdTimer.start() }
         onReleased: holdTimer.stop()
         onCanceled: { holdTimer.stop(); heldFired = false }
         onClicked: mouse => {

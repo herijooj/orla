@@ -12,7 +12,7 @@ On an empty workspace, the bar and dock stay visible. Open an app and they get o
 
 ![Five numbered workspaces and a window list in landscape](screenshots/overview.webp)
 
-Tap the magnifying glass to open or close the overview. The previews show window positions, not contents. An empty outline is a workspace you can use right away.
+Use the optional Super+Tab binding to toggle Overview. The magnifying glass now opens Search. The previews show window positions, not contents. An empty outline is a workspace you can use right away.
 
 - Tap the number or unused space **inside a preview** to switch workspaces. Tap a window to focus it.
 - Drag a window to another preview. Release when the destination is outlined. Sway handles the tiling and the overview stays open. Release outside the other previews to cancel.
