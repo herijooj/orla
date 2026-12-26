@@ -3,7 +3,8 @@ import QtQuick
 GridView {
     id: tools
     cellWidth: width / 2
-    cellHeight: height / 5
+    cellHeight: panel.ui.control
+    implicitHeight: Math.ceil(count / 2) * cellHeight
     clip: true
     model: [["Screenshot", "screenshot", "full"], ["Capture region", "screenshot", "region"],
         ["Toggle recording", "recording"], ["Emoji / symbols", "characters"], ["Color picker", "pick"],
@@ -16,6 +17,7 @@ GridView {
         width: tools.cellWidth
         height: tools.cellHeight
         leftAligned: true
+        wrap: true
         label: modelData[0]
         onActivated: {
             if (modelData[1] === "reload") { panel.sway("reload"); panel.menu = "" }

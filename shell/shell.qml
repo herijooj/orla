@@ -66,7 +66,6 @@ PanelWindow {
             appsCaption: c ? 14 : 15,
             listRow: c ? 44 : 56,
             frame: c ? 480 : 560,
-            footer: c ? 36 : 40,
             gap: c ? 8 : 12,
             type: {
                 secondary: c ? 12 : 13,
@@ -97,11 +96,13 @@ PanelWindow {
     property bool bluetoothTab: false
     readonly property DeviceState hardware: DeviceState {}
     readonly property bool inputPanel: menu === "Touchpad" || menu === "Keys"
-    // All control pages share one frame. Only the content Loader changes.
+    readonly property bool machineCorner: menu === "Settings"
+    readonly property bool actionGrid: ["Power", "SystemPanel", "Tools"].includes(menu)
+    readonly property bool fitContent: machineCorner || actionGrid || menu === "Audio"
     readonly property var routes: ({
         Settings: ["System", ""], Power: ["Session", "Settings"],
         Audio: ["Audio output", "Levels"], ConnectionsPanel: ["Connections", ""],
-        Tools: ["Tools", "Settings"], Guide: ["Controls", "Settings"]
+        SystemPanel: ["Utilities", "Settings"], Tools: ["Tools", "SystemPanel"], Guide: ["Controls", "SystemPanel"]
     })
     readonly property bool controlPage: !!routes[menu]
     readonly property bool leftPanel: menu === "Apps" || menu === "Overview"
@@ -111,7 +112,7 @@ PanelWindow {
     readonly property int topHeight: barVisible ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
     readonly property int bottomInset: (virtualInput && textEntry) || oskVisible ? keyboardHeight : chromeVisible ? ui.dockHeight : 0
-    readonly property int menuWidth: Math.min(width, leftPanel ? width : controlPage ? ui.frame : inputPanel ? (compact ? 640 : 760) : (compact ? 540 : 620))
+    readonly property int menuWidth: Math.min(width, leftPanel ? width : machineCorner ? (compact ? 304 : 352) : actionGrid ? (compact ? 352 : 400) : controlPage ? ui.frame : inputPanel ? (compact ? 640 : 760) : (compact ? 540 : 620))
     readonly property int panelHeight: Math.max(0, Math.min(screen.height - topHeight - bottomInset,
         leftPanel ? screen.height : controlPage ? ui.frame : inputPanel ? (compact ? 260 : 286) : (compact ? 300 : 352)))
     // Keep the file alive when the drawer's Loader unloads.
@@ -302,7 +303,7 @@ PanelWindow {
         y: panel.menu === "Search" ? Math.round(parent.height * 0.12) : panel.inputPanel ? parent.height - height - panel.bottomInset : 0
         x: (panel.menu === "Levels" || panel.menu === "Search") ? Math.round((panel.width - width) / 2) : panel.leftPanel ? 0 : panel.width - width
         width: panel.menu ? panel.menuWidth : 0
-        height: !panel.menu ? 0 : panel.menu === "Search" ? Math.min(panel.panelHeight, ui.searchField + 2 + ui.searchRow * (page.item?.query ? Math.max(1, page.item.matches.length) : 0)) : panel.menu === "Levels" ? 2 * ui.control + 2 : panel.inputPanel ? panel.panelHeight
+        height: !panel.menu ? 0 : panel.fitContent ? Math.min(panel.panelHeight, (page.item?.implicitHeight ?? 0) + heading.height + footer.height + 2) : panel.menu === "Search" ? Math.min(panel.panelHeight, ui.searchField + 2 + ui.searchRow * (page.item?.query ? Math.max(1, page.item.matches.length) : 0)) : panel.menu === "Levels" ? 2 * ui.control + 2 : panel.inputPanel ? panel.panelHeight
             : Math.max(0, Math.min(parent.height - ui.dockHeight, panel.leftPanel ? parent.height : panel.panelHeight))
         visible: panel.menu !== ""
         color: panel.paletteData.bg
@@ -311,7 +312,7 @@ PanelWindow {
         PanelHeader {
             id: heading
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-            visible: panel.controlPage
+            visible: panel.controlPage && !panel.machineCorner
             height: visible ? ui.control : 0
             title: panel.routes[panel.menu]?.[0] ?? ""
             back: panel.routes[panel.menu]?.[1] ?? ""
@@ -325,7 +326,7 @@ PanelWindow {
         Loader {
             id: footer
             anchors { bottom: parent.bottom; left: parent.left; right: parent.right; margins: 1 }
-            height: active ? ui.footer : 0
+            height: active ? (item?.implicitHeight ?? 0) : 0
             active: panel.menu === "Settings"
             source: "MetricsFooter.qml"
         }

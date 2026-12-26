@@ -3,6 +3,7 @@ import Quickshell.Services.Pipewire
 
 Picker {
     id: audio
+    implicitHeight: (2 + Math.max(1, entries.length)) * panel.ui.control
     advanced: "sound"
     emptyText: "No audio outputs"
     readonly property var source: Pipewire.defaultAudioSource

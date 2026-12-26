@@ -102,6 +102,7 @@ cat > probe.qml.inc <<'QML'
                 peeking: panel.peeking, keyFocus: keyCapture.activeFocus, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
+                popupWidth: popup.width, popupHeight: popup.height,
                 connection: connection?.smokeTabItem ? (connection.bluetooth ? "Bluetooth" : "Wi-Fi") : null,
                 tabs: tabs ? [0.25, 0.75].map(f => point(tabs, tabs.width * f, tabs.height / 2)) : [],
                 drawer: dock.visible && drawer ? point(drawer, drawer.width / 2, drawer.height / 2) : null,
@@ -174,7 +175,9 @@ tap_at(){
 }
 expect_page(){
   local metrics='.metrics|not'
-  if [[ $1 == Settings ]]; then metrics='.metrics and .metricsLoaded'; fi
+  if [[ $1 == Settings ]]; then metrics='.metrics and .metricsLoaded and .popupWidth==352 and .popupHeight>3*.control'; fi
+  if [[ $1 == Power ]]; then metrics='(.metrics|not) and .popupWidth==400 and .popupHeight==4*.control+2'; fi
+  if [[ $1 == SystemPanel || $1 == Tools ]]; then metrics='(.metrics|not) and .popupWidth==400 and .popupHeight>=3*.control+2 and .popupHeight<=6*.control+2'; fi
   expect ".width==$width and .menu==\"$1\" and .loaded and .centered and .top==48 and .unit>=48 and ($metrics)"
 }
 overview(){ ipc overview; sleep .3; expect '.menu=="Overview" and (.cells|length)==6'; }
@@ -183,11 +186,12 @@ alacritty --title survivor -e sleep 180 > "$HOME/survivor.log" 2>&1 &
 expect '.ws[0].windows[0].title=="survivor"'
 for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   if [[ $width == 1024 ]]; then swaymsg -s "$SWAYSOCK" 'output HEADLESS-1 transform 90' >/dev/null; fi
-  for page in Overview Settings Levels ConnectionsPanel Audio Guide Tools Power Touchpad Keys; do
+  for page in Overview Settings Levels ConnectionsPanel Audio Guide SystemPanel Tools Power Touchpad Keys; do
     ipc open "$page"
     expect_page "$page"
     if [[ $page == ConnectionsPanel ]]; then
       expect '.connection=="Wi-Fi"'
+      expect '.popupWidth==560 and .popupHeight==560'
       tap_at '.tabs[1]'; expect '.connection=="Bluetooth" and (.metrics|not)'
       tap_at '.tabs[0]'; expect '.connection=="Wi-Fi" and (.metrics|not)'
     fi

@@ -143,12 +143,14 @@ Item {
     }
     Button {
         page: "Settings"
-        selected: ["Settings", "Guide", "Tools", "Power"].includes(panel.menu)
+        selected: ["Settings", "SystemPanel", "Guide", "Tools", "Power"].includes(panel.menu)
         width: strip.unit * strip.clockUnits
         readonly property var battery: UPower.displayDevice
         size: panel.compact ? 12 : (strip.compact ? panel.ui.type.secondary : panel.ui.type.body - 1)
         wrap: strip.compact
-        label: (battery?.isPresent ? (UPower.onBattery ? "󰁾" : "󰂄") + (strip.compact ? "" : " ")
+        readonly property string gauge: ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"][Math.round((battery?.percentage ?? 0) * 10)] ?? "󰂑"
+        accessibleLabel: "Machine and session, " + label
+        label: (battery?.isPresent ? (UPower.onBattery ? gauge : "󰂄") + (strip.compact ? "" : " ")
             + Math.round(battery.percentage * 100) + (strip.compact ? "%\n" : "%  ") : "")
             + Qt.formatTime(clock.date, "HH:mm")
     }
