@@ -22,7 +22,12 @@ Item {
         id: field
         x: 16; width: parent.width - 32; height: panel.ui.searchField
         focus: true
-        Component.onCompleted: forceActiveFocus()
+        Component.onCompleted: {
+            text = panel.searchSeed
+            panel.searchSeed = ""
+            forceActiveFocus()
+            cursorPosition = text.length
+        }
         verticalAlignment: TextInput.AlignVCenter
         font.family: panel.settings.mono
         font.pixelSize: panel.ui.type.title

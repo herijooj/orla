@@ -26,8 +26,33 @@ Rectangle {
     Grid {
         columns: tile.vertical ? 1 : 3
         Action {
-            label: "↗"; accessibleLabel: "Move " + (tile.win?.title ?? "window")
+            id: moveAction
+            label: ""
+            property color ink: inverted ? panel.paletteData.bg : panel.paletteData.fg
+            accessibleLabel: "Move " + (tile.win?.title ?? "window")
             onActivated: tile.moveRequested(tile.win.id)
+            onInkChanged: moveIcon.requestPaint()
+            Canvas {
+                id: moveIcon
+                anchors.centerIn: parent
+                width: Math.max(16, Math.round(tile.button * 0.42))
+                height: width
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.strokeStyle = moveAction.ink
+                    ctx.lineWidth = Math.max(2, Math.round(width / 8))
+                    ctx.lineCap = "round"
+                    ctx.lineJoin = "round"
+                    ctx.beginPath()
+                    ctx.moveTo(width * 0.22, height * 0.78)
+                    ctx.lineTo(width * 0.78, height * 0.22)
+                    ctx.moveTo(width * 0.36, height * 0.22)
+                    ctx.lineTo(width * 0.78, height * 0.22)
+                    ctx.lineTo(width * 0.78, height * 0.64)
+                    ctx.stroke()
+                }
+            }
         }
         Action {
             label: "󰊓"; accessibleLabel: "Expand " + (tile.win?.title ?? "window")

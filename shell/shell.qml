@@ -161,9 +161,13 @@ PanelWindow {
     readonly property SwayTree workspaceTree: SwayTree {}
     readonly property bool fitWorkspace: revealed && !inputPanel
     readonly property bool chromeVisible: revealed && (!inputPanel || !oskVisible)
-    function dismiss() { menu = ""; peeking = false; splits.close() }
+    function dismiss() { menu = ""; peeking = false; searchSeed = ""; splits.close() }
     SplitHandles { id: splits }
-    function showChrome() { peeking = true }
+    function showChrome() { menu = ""; searchSeed = ""; peeking = true; keyCapture.forceActiveFocus() }
+    function toggleChrome() {
+        if (peeking || menu !== "") dismiss()
+        else showChrome()
+    }
     property PanelWindow statusBar: PanelWindow {
         screen: panel.screen
         anchors { left: true; right: true; top: true }
@@ -183,6 +187,7 @@ PanelWindow {
         }
     }
     property string menu: ""
+    property string searchSeed: ""
     // Sway excludes Stevia's live keyboard zone for every overlay, including
     // a corner reveal with no menu. Input panels reserve their own space.
     anchors { left: true; right: true; bottom: true; top: panel.fitWorkspace }
@@ -208,10 +213,24 @@ PanelWindow {
         command: ["busctl", "--user", "--timeout=2s", "--auto-start=no", "get-property", "sm.puri.OSK0", "/sm/puri/OSK0", "sm.puri.OSK0", "Visible"]
         stdout: StdioCollector { onStreamFinished: oskPoll.detected = panel.watchOsk && text.includes("true") }
     }
-    // Virtual input panels must keep sending keys to the application below.
-    // Never capture keys just because the dock is visible on an empty workspace.
-    readonly property bool menuFocus: menu !== "" && !inputPanel
+    // Explicitly revealed chrome captures printable keys to open Search.
+    // Automatic chrome on an empty workspace and virtual input panels leave
+    // keyboard focus with the application below.
+    readonly property bool menuFocus: !inputPanel && (menu !== "" || peeking)
     WlrLayershell.keyboardFocus: menuFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    Item {
+        id: keyCapture
+        anchors.fill: parent
+        focus: panel.peeking && panel.menu === ""
+        Keys.onPressed: event => {
+            if (!panel.peeking || panel.menu !== "") return
+            if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return
+            if (!event.text || !event.text.trim() || ["\b", "\r", "\n", "\t", "\u001b"].includes(event.text)) return
+            panel.searchSeed = event.text
+            panel.menu = "Search"
+            event.accepted = true
+        }
+    }
     Shortcut {
         sequence: "Escape"
         enabled: panel.menuFocus
@@ -258,6 +277,7 @@ PanelWindow {
     IpcHandler {
         target: "tablet"
         function reveal(): void { panel.showChrome() }
+        function toggleChrome(): void { panel.toggleChrome() }
         function search(): void { panel.toggle("Search") }
         function apps(): void { panel.toggle("Apps") }
         function settings(): void { panel.toggle("Settings") }

@@ -8,6 +8,12 @@ Item {
     id: toolbar
     readonly property bool stacked: devices.units * devices.unit > gap.width
     readonly property int rowHeight: panel.rowHeight
+    readonly property real workspaceAspect: Math.max(0.8, Math.min(1.25,
+        Math.max(1, panel.screen.width) / Math.max(1, panel.screen.height)))
+    readonly property int workspaceFrameHeight: Math.round(Math.min(
+        rowHeight - (panel.compact ? 14 : 20),
+        (strip.unit - (panel.compact ? 14 : 20)) / workspaceAspect))
+    readonly property int workspaceFrameWidth: Math.round(workspaceFrameHeight * workspaceAspect)
     implicitHeight: rowHeight * (stacked ? 2 : 1)
     DeviceBar {
         id: devices
@@ -79,14 +85,12 @@ Item {
                 readonly property var bounds: slot.ws?.rect ?? panel.screen
                 readonly property real sourceWidth: bounds.width || panel.screen.width
                 readonly property real sourceHeight: bounds.height || panel.screen.height
-                readonly property real aspect: Math.max(0.8, Math.min(1.25, sourceWidth / sourceHeight))
                 readonly property real scaleX: width / sourceWidth
                 readonly property real scaleY: height / sourceHeight
                 readonly property color ink: slot.inverted ? panel.paletteData.bg : panel.paletteData.fg
                 anchors.centerIn: parent
-                height: Math.round(Math.min(slot.height - (panel.compact ? 10 : 14),
-                    (slot.width - (panel.compact ? 8 : 12)) / aspect))
-                width: Math.round(height * aspect)
+                height: toolbar.workspaceFrameHeight
+                width: toolbar.workspaceFrameWidth
                 color: "transparent"
                 border.color: ink
                 opacity: slot.ws?.windows.length || slot.selected ? 1 : 0.4
@@ -95,7 +99,8 @@ Item {
                     model: slot.ws?.windows ?? []
                     Rectangle {
                         required property var modelData
-                        readonly property var r: modelData.rect
+                        readonly property var r: modelData?.rect ?? miniature.bounds
+                        visible: !!modelData?.rect
                         readonly property real px: (r.x - miniature.bounds.x) * miniature.scaleX
                         readonly property real py: (r.y - miniature.bounds.y) * miniature.scaleY
                         x: Math.round(px)
@@ -103,7 +108,7 @@ Item {
                         width: Math.max(1, Math.round(px + r.width * miniature.scaleX) - x)
                         height: Math.max(1, Math.round(py + r.height * miniature.scaleY) - y)
                         border.color: miniature.ink
-                        color: modelData.focused ? miniature.ink : "transparent"
+                        color: modelData?.focused ? miniature.ink : "transparent"
                     }
                 }
             }
@@ -114,9 +119,18 @@ Item {
         visible: strip.showPlus
         width: strip.unit; height: strip.height
         label: "+"
+        size: panel.ui.type.symbol
         accessibleLabel: "New workspace"
         onActivated: { panel.run("workspace", ["switch", "end"]); panel.showChrome() }
         onHeld: { panel.run("workspace", ["move", "end"]); panel.showChrome() }
+        Rectangle {
+            id: plusFrame
+            anchors.centerIn: parent
+            width: toolbar.workspaceFrameWidth
+            height: toolbar.workspaceFrameHeight
+            color: "transparent"
+            border.color: plusButton.inverted ? panel.paletteData.bg : panel.paletteData.fg
+        }
     }
     Item { id: gap; width: Math.max(0, strip.width - spaces.width - (plusButton.visible ? plusButton.width : 0) - strip.controlsWidth); height: 1 }
     Button {

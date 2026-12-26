@@ -35,7 +35,7 @@ awk '/id: drawer$/ {print; print "    property alias smokeField: field.text"; ne
 mv test.qml Apps.qml
 # IDs are private to their QML component. Expose geometry only in this copy;
 # all actions still enter through the isolated compositor's seat.
-awk '/id: toolbar$/ {print; print "    readonly property var smokeDevices: devices"; print "    readonly property int smokeSpaceCount: spaces.count"; print "    readonly property var smokeLayout: spaces.currentItem?.smokeSize"; next}
+awk '/id: toolbar$/ {print; print "    readonly property var smokeDevices: devices"; print "    readonly property int smokeSpaceCount: spaces.count"; print "    readonly property var smokeLayout: spaces.currentItem?.smokeSize"; print "    readonly property var smokePlus: [plusButton.width, plusButton.height, plusFrame.width, plusFrame.height, plusButton.size, plusButton.visible]"; next}
 /id: slot$/ {print; print "            readonly property var smokeSize: [miniature.width, miniature.height]"; next}1' Bar.qml > test.qml
 mv test.qml Bar.qml
 awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}
@@ -45,6 +45,7 @@ cat > probe.qml.inc <<'QML'
         function open(name: string): void { panel.toggle(name) }
         function pinTest(id: string): void { panel.toggleFavorite(id) }
         function keyboard(visible: bool): void { panel.oskVisible = visible }
+        function seedSearch(text: string): void { panel.searchSeed = text; panel.menu = "Search" }
         function folderTest(): string {
             const d = page.item
             d.smokeField = "Orla Alpha"
@@ -95,9 +96,10 @@ cat > probe.qml.inc <<'QML'
                 splits: splits.lines, opened: splits.opened, moving: splits.moving,
                 favorites: panel.favorites, tasks: dock.groups.map(group => group.key), dropIndex: dock.dropIndex,
                 hits: panel.menu === 'Search' ? page.item?.matches.length : null,
+                searchQuery: panel.menu === 'Search' ? page.item?.query : null,
                 expand: point(dock.smokeExpand, dock.smokeExpand.width/2, dock.smokeExpand.height/2),
                 devicesX: Math.round(devices.x + devices.width/2), unit: devices.unit, fullscreen: panel.isFullscreen,
-                peeking: panel.peeking, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
+                peeking: panel.peeking, keyFocus: keyCapture.activeFocus, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
                 connection: connection?.smokeTabItem ? (connection.bluetooth ? "Bluetooth" : "Wi-Fi") : null,
@@ -107,7 +109,7 @@ cat > probe.qml.inc <<'QML'
                 centered: dock.x * 2 + dock.width === panel.width, tree: panel.settings.commands.tree.length,
                 ws: panel.workspaceTree.workspaces, visibleWs: o?.visibleWorkspaces.map(ws => ws.num),
                 emptyWs: o?.emptyDestinations.map(ws => ws.num), emptyCells, spaceCount: panel.statusBar.smokeBar.smokeSpaceCount,
-                mini: panel.statusBar.smokeBar.smokeLayout,
+                mini: panel.statusBar.smokeBar.smokeLayout, plus: panel.statusBar.smokeBar.smokePlus,
                 cells, drop: o?.drop, closeId: o?.closeId, pressed: o?.pressedId, dragging: o?.dragging, pointer: o?.pointer })
         }
 QML
@@ -197,7 +199,28 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   expect '.peeking and .menu=="" and .drawer!=null'
   sleep 2
   expect '.peeking and .menu=="" and .drawer!=null'
+  # Use a real input event for the focus transfer, as Super would provide.
+  ipc dismiss
+  cursor set 24 8; tap
+  expect '.peeking and .menu=="" and .drawer!=null and .keyFocus'
+  # Typing from the revealed bars opens the dedicated Search panel, not Apps.
+  sleep .2
+  wtype 'orla'
+  expect '.menu=="Search" and .loaded and .hits>0 and .drawer!=null and .top==48'
+  ipc toggleChrome
+  expect '(.peeking|not) and .menu=="" and .drawer==null'
+  # Verify initial-text preservation independently of headless focus routing.
+  ipc seedSearch orla
+  expect '.menu=="Search" and .loaded and .searchQuery=="orla"'
+  ipc toggleChrome
+  expect '(.peeking|not) and .menu=="" and .drawer==null'
+  ipc reveal
+  expect '.peeking and .menu=="" and .drawer!=null'
   cursor set 700 500; tap
+  expect '(.peeking|not) and .menu=="" and .drawer==null'
+  ipc toggleChrome
+  expect '.peeking and .menu=="" and .drawer!=null'
+  ipc toggleChrome
   expect '(.peeking|not) and .menu=="" and .drawer==null'
   # Reveal chrome, then open and close the drawer with the dock button.
   cursor set 24 8; tap; expect '.menu=="" and .drawer!=null'
@@ -242,7 +265,7 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   cursor set "$(jq '.drawer[0]+.tile' <<<"$state")" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
   tap; expect '.menu==""'
   ipc reveal; expect '.top==48'
-  if [[ $width == 1536 ]]; then expect '.mini==[43,34]'; else expect '.mini==[27,34]'; fi
+  if [[ $width == 1536 ]]; then expect '.mini==[35,28]'; else expect '.mini==[22,28]'; fi
   cursor set "$(jq '.unit*1.5|floor' <<<"$state")" 24; tap; expect '.ws[1].active'
   cursor set "$(jq '.unit/2|floor' <<<"$state")" 24; tap; expect '.ws[0].active'
   ipc dismiss
@@ -359,7 +382,7 @@ mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
 expect ".top==0 and .drawer==null and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
 ipc reveal; expect '.peeking'
-if [[ $density == compact ]]; then expect '.mini==[25,20]'; fi
+if [[ $density == compact ]]; then expect '.mini==[20,16]'; else expect '.mini==[35,28]'; fi
 cursor set "$((tile*3/2))" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
 sleep 2
 tap; expect '.menu=="" and .drawer!=null'
@@ -446,6 +469,9 @@ alacritty --title split-right -e sleep 60 > "$HOME/split-right.log" 2>&1 &
 jq '.dynamicWorkspaces=true' "$profile" > "$profile.new"; mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
 expect '(.splits|length)==1 and .spaceCount==2'
+ipc reveal; expect '.peeking'
+expect '.plus[0]==.unit and .plus[1]==30 and .plus[2:4]==.mini and .plus[4]==19 and .plus[5]'
+ipc dismiss; expect '(.peeking|not) and (.splits|length)==1'
 split_menu
 tile_button "$(jq '.splits[0].other' <<<"$state")" -44
 tap; expect '.moving==.splits[0].other'

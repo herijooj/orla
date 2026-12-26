@@ -93,7 +93,7 @@ Settings are independent: `"density": "compact"` selects leaner bar, dock, panel
 
 On any device, drag a dock icon sideways with the mouse without waiting. Right-click an app to pin or unpin it. The relative order of pinned apps survives a restart; moving running apps does not pin them. On the same device, touch uses hold-and-drag so you can still swipe to scroll.
 
-Bind a Super tap to `orla ipc call tablet search` for a focused search field. Type a name, use ↑/↓ to select, Enter to launch, or Escape to cancel. Search includes pinned and running applications. The separate `overview` and `apps` calls still open the window overview and app drawer.
+Bind a Super tap to `orla ipc call tablet toggleChrome` to toggle both bars without opening a menu. Start typing while they are revealed to open the dedicated Search panel with the typed text already entered. The separate `search` call opens that panel directly, with ↑/↓ selection and Enter to launch. Search includes pinned and running applications. The `overview` and `apps` calls open the window overview and app drawer.
 
 ### Optional keyboard shortcuts
 
@@ -101,12 +101,12 @@ The shell doesn't change your bindings. With `orla` on your path, you can add th
 
 ```sway
 # Left Super on the reference keyboard. Adjust the keycode for your layout.
-bindcode --release 133 exec orla ipc call tablet reveal
+bindcode --release 133 exec orla ipc call tablet toggleChrome
 bindsym Mod4+Tab exec orla ipc call tablet overview
 bindgesture swipe:3:up exec orla ipc call tablet apps
 ```
 
-`reveal` shows the bar and dock without opening a menu. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
+`reveal` shows the bar and dock without opening a menu, while `toggleChrome` shows or hides them. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
 
 ## Make it yours
 

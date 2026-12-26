@@ -6,7 +6,7 @@ I took these screenshots on my Surface, running Orla at 125% scale. The overview
 
 ![The desktop with Orla's top bar and dock](screenshots/desktop.webp)
 
-On an empty workspace, the bar and dock stay visible. Open an app and they get out of the way. Touch the upper-left corner to bring them back without resizing your work. The orange corner in [Orla's mark](brand/orla.svg) is a reminder of that gesture. On my Surface, tapping Super does the same thing. [Set up your own shortcuts](../README.md#optional-keyboard-shortcuts).
+On an empty workspace, the bar and dock stay visible. Open an app and they get out of the way. Touch the upper-left corner to bring them back without resizing your work. The orange corner in [Orla's mark](brand/orla.svg) is a reminder of that gesture. On my Surface, tapping Super toggles both bars; typing while they are visible opens the dedicated Search panel. [Set up your own shortcuts](../README.md#optional-keyboard-shortcuts).
 
 ## Workspace overview
 
