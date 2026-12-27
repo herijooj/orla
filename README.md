@@ -20,9 +20,9 @@ For a window that's too small to tap or hidden behind another, choose **List** o
 
 ## Split handles
 
-Drag the outlined black-and-white circle between tiles to resize them live, or double-tap to equalize. The white half faces the focused side of a pair. Hold or right-click the circle for **↻** rotate, **⇄** swap and **=** equalize. Each tile also gets its own controls. Choose **↗** to move that window, then a workspace number or **+** on dynamic profiles. Tap the middle button to expand the tile. On tiles and the bottom bar, hold **×** for 650 ms to close in touch mode, or click **×** once in compact desktop mode. Right-clicking **×** never closes a window. Escape or tap outside to cancel.
+Drag the outlined black-and-white circle between tiles to resize them live, or double-tap to equalize. The white half faces the focused side of a pair. Hold or right-click the circle for **↻** rotate, **⇄** swap and **=** equalize. Each tile also gets its own controls. Choose **↗** to move that window, then a workspace number or **+** on dynamic profiles. Tap the middle button to expand the tile. On tiles and the bottom bar, hold **×** for 650 ms to close in touch mode, or click **×** once in compact desktop mode. Right-clicking **×** never closes a window. Escape on desktop or tap outside to cancel.
 
-For three tiles in a row, rotate the circle between the two you want above and below each other. The other tile stays beside them. Rotate the inner circle again to change only that pair, or the outer circle to turn the larger split.
+For three tiles in a row, rotate the circle between the two you want above and below each other. The other tile stays beside them. The two dividers now share one circle where they meet. Drag diagonally to adjust both splits, or double-tap to equalize both. Hold or right-click the circle to switch between controls for the pair and the larger split.
 
 Set `"autoSplit": true` to split the previously focused tile along its longer dimension when a new tiled window opens next to it. Wide tiles become columns and tall tiles become rows. Leave it off if a separate autotiling daemon manages placement.
 

@@ -30,6 +30,19 @@ function autoSplit(root, previous, current, id) {
     return line.pair && line.axis === axis ? "" : splitCommand(line, axis);
 }
 
+// Combine only a binary T of three leaves. Keep the raw dividers for
+// workspace previews and autotiling, which operate on individual splits.
+function grips(lines) {
+    if (lines.length !== 2) return lines;
+    const [outer, inner] = lines;
+    if (!outer.pair || !inner.pair || outer.axis === inner.axis ||
+        outer.leftTile === outer.rightTile || !inner.leftTile || !inner.rightTile ||
+        inner.parentId !== (outer.leftTile ? outer.rightBranch : outer.leftBranch)) return lines;
+    return [Object.assign({}, outer, { inner, loneFirst: outer.leftTile, width: 0, height: 0,
+        x: outer.axis === "x" ? outer.x : inner.x,
+        y: outer.axis === "y" ? outer.y : inner.y })];
+}
+
 function dividers(root, num, handles = false) {
     const result = [];
 
@@ -66,6 +79,14 @@ function dividers(root, num, handles = false) {
 
     function focused(node) {
         return node.focused || (node.nodes || []).some(focused);
+    }
+
+    // Sway can leave single-child split containers around tiles or groups.
+    // Ignore those wrappers for junction detection, but retain command IDs.
+    function branch(node) {
+        while (!excluded(node) && (node.layout === "splith" || node.layout === "splitv") && node.nodes?.length === 1)
+            node = node.nodes[0];
+        return node;
     }
 
     function walk(node) {
@@ -105,6 +126,11 @@ function dividers(root, num, handles = false) {
                     line.leftLeaf = !a.nodes?.length;
                     line.rightLeaf = !b.nodes?.length;
                     line.firstFocused = focused(a);
+                    const left = branch(a), right = branch(b);
+                    line.leftBranch = left.id;
+                    line.rightBranch = right.id;
+                    line.leftTile = !excluded(left) && !left.nodes?.length;
+                    line.rightTile = !excluded(right) && !right.nodes?.length;
                 }
             }
         }

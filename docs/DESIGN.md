@@ -35,6 +35,8 @@ Keep navigation separate from editing. Switching or focusing leaves the overview
 
 Project the same Sway dividers onto the live workspace. Draw a 28 px circle with a 48 px input area on touch devices, or a 12 px circle with a 20 px input area on compact desktops. Keep the black and white rim. Never reserve space or draw a permanent divider. Resize live while dragging, coalescing movement and stopping if the split identity changes. Recheck the tree before applying menu actions. A hold or right-click reveals split controls on the divider and Move, Expand and Close on each tile. Target the tile by container ID, not by focus. Compact desktops close with one left-click. Touch mode requires a hold on × or confirmation in Overview. Never close on right-click. Dynamic destinations use positions 1…N and + for N+1. No tabbed or stacking actions.
 
+For a three-tile T, combine the two perpendicular grips at their junction. The disk shows the three tile sectors and fills the focused sector white. A diagonal drag adjusts both splits; a double-tap equalizes both. The layout menu can switch between the two splits so each keeps its own controls. Other layouts retain one grip per divider.
+
 ## Cost and checks
 
 Prefer Qt Quick primitives and event-driven service bindings. Load only visible pages; sample metrics only while System is open. Avoid parallel status pollers. Test both orientations, long names, search, folder edits, back/close, outside taps, fullscreen access, and switching between control pages without layout jumps.

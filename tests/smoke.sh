@@ -41,10 +41,17 @@ mv test.qml Bar.qml
 awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}
      /readonly property bool oskVisible:/ {print "    property bool oskVisible: false"; next}1' shell.qml > test.qml
 mv test.qml shell.qml
+# Simulate an external keyboard's exclusive zone without revealing chrome.
+awk '/property string menu: ""$/ {print; print "    property bool smokeKeyboardZone: false"; next}
+     /exclusiveZone: !isFullscreen && inputPanel/ {print "    exclusiveZone: smokeKeyboardZone ? 300 : (!isFullscreen && inputPanel ? panelHeight + bottomInset : 0)"; next}
+     /interval: 700; running: panel.watchOsk/ {print "        interval: 700; running: false; repeat: true; triggeredOnStart: true"; next}1' shell.qml > test.qml
+mv test.qml shell.qml
 cat > probe.qml.inc <<'QML'
         function open(name: string): void { panel.toggle(name) }
         function pinTest(id: string): void { panel.toggleFavorite(id) }
         function keyboard(visible: bool): void { panel.oskVisible = visible }
+        function smokeZone(visible: bool): void { panel.smokeKeyboardZone = visible }
+        function smokeKeyboard(visible: bool): void { panel.smokeKeyboardZone = visible; oskPoll.detected = visible }
         function seedSearch(text: string): void { panel.searchSeed = text; panel.menu = "Search" }
         function folderTest(): string {
             const d = page.item
@@ -93,7 +100,7 @@ cat > probe.qml.inc <<'QML'
             const drawer = dock.children.find(item => item.objectName === "smokeDrawerButton")
             const devices = panel.statusBar.smokeBar.smokeDevices
             return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
-                splits: splits.lines, opened: splits.opened, moving: splits.moving,
+                splits: splits.lines, handles: splits.handles, opened: splits.opened, moving: splits.moving,
                 favorites: panel.favorites, tasks: dock.groups.map(group => group.key), dropIndex: dock.dropIndex,
                 hits: panel.menu === 'Search' ? page.item?.matches.length : null,
                 searchQuery: panel.menu === 'Search' ? page.item?.query : null,
@@ -281,11 +288,28 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   survivor=$(jq -r '.ws[0].windows[] | select(.title=="survivor") | .id' <<<"$state")
   peer=$(jq -r '.ws[0].windows[] | select(.title=="arrange-peer") | .id' <<<"$state")
   ipc dismiss; expect '(.splits|length)==1'
+  # An external OSK exclusive zone can resize Sway without an IPC event.
+  before_handle_height=$(jq -r '.handles[0].height' <<<"$state")
+  before_handle_cy=$(jq -r '.handles[0].y + (.handles[0].height/2|floor)' <<<"$state")
+  # Resize without a visibility notification, as when the poll misses a transition.
+  sleep .3
+  ipc smokeZone true
+  expect "(.handles[0].height < $((before_handle_height - 200))) and ((.handles[0].y + (.handles[0].height/2|floor)) < $((before_handle_cy - 100)))"
+  ipc smokeZone false
+  expect ".handles[0].height == $before_handle_height"
   handle(){
-    read -r sx sy axis < <(jq -r '.splits[0] | [(.x+.width/2|round),(.y+.height/2|round),.axis] | @tsv' <<<"$state")
+    read -r sx sy axis < <(jq -r '.handles[0] | [(.x+.width/2|round),(.y+.height/2|round),.axis] | @tsv' <<<"$state")
     cursor set "$sx" "$sy"
   }
   split_menu(){ sleep .2; handle; sleep .06; cursor press button3; cursor release button3; expect '.opened==0'; }
+  # Keyboard-only geometry/focus changes must not cancel an open action menu.
+  split_menu
+  ipc smokeKeyboard true
+  expect '.opened==0'
+  ipc smokeKeyboard false
+  expect_tree "[.. | objects | select(.id? == $survivor) | .rect.height] | .[0] == $before_handle_height"
+  expect ".handles[0].height == $before_handle_height"
+  ipc dismiss
   tile_button(){
     local tx ty
     read -r tx ty < <(jq -r --argjson id "$1" '.ws[].windows[] | select(.id==$id) | .rect | [(.x+.width/2|round),(.y+.height/2|round)] | @tsv' <<<"$state")
@@ -316,7 +340,7 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   split_menu
   tile_button "$(jq '.splits[0].other' <<<"$state")" -68
   tap; expect '.moving==.splits[0].other'
-  wtype -s 100 -k Escape -s 100; expect '.opened==-1 and .moving==0'
+  cursor set 24 500; tap; expect '.opened==-1 and .moving==0'
   echo "$width: split handle rotation, swap, resize, equalize and move picker passed"
   cursor set 24 8; tap; expect '.drawer!=null and .top==48'
   expect '.expand[1]==.drawer[1] and .expand[0]==.width-1.5*.tile'
@@ -355,16 +379,18 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   expect '([.ws[0].windows[].title] | sort)==["arrange-nested","arrange-third","survivor"]'
   third=$(jq -r '.ws[0].windows[] | select(.title=="arrange-third") | .id' <<<"$state")
   expect_tree "[.. | objects | select(.type? == \"workspace\" and .num==1) | .. | objects | select(.layout? == \"splith\" and ([.. | objects | select(.id? == $survivor or .id? == $third)] | length)==2)] | length>0"
-  expect '([.splits[].axis] | sort)==["x","y"]'
-  read -r x1 y1 < <(jq -er '.splits[] | select(.axis=="y") | [(.x+.width/2|round),(.y|round)] | @tsv' <<<"$state")
+  expect '([.splits[].axis] | sort)==["x","y"] and (.handles|length)==1 and .handles[0].inner.axis=="x"'
+  read -r x1 y1 < <(jq -er '.handles[0] | [(.x|round),(.y|round)] | @tsv' <<<"$state")
   before=$(sway -rt get_tree | jq -c "[.. | objects | select(.id? == $nested) | .rect][0]")
   sleep .25; cursor set "$x1" "$y1"; sleep .1
   printf 'drag\n' >&"${PAD[1]}"; sleep .15
-  printf 'move 0 35\n' >&"${PAD[1]}"; sleep .15
+  printf 'move 0 35\n' >&"${PAD[1]}"
+  expect ".handles[0].y > $y1+20 and (.handles[0].x|round)==$x1"
+  printf 'move 45 25\n' >&"${PAD[1]}"
+  expect ".handles[0].x > $x1+20 and .handles[0].y > $y1+40"
   printf 'drag\n' >&"${PAD[1]}"
   expect_tree "([.. | objects | select(.id? == $nested) | .rect][0]) != $before"
   ipc dismiss
-  expect ".splits[0].y > $y1+20"
   split_menu; tile_button "$nested" 68; tap; sleep .2
   expect '.opened==0 and (.ws[0].windows|length)==3'
   cursor press button1; sleep .85; cursor release button1

@@ -11,6 +11,7 @@ Item {
     readonly property var lines: ws && !panel.revealed && !panel.isFullscreen
         && ws.windows.length >= 2 && !ws.windows.some(w => w.floating || w.fullscreen)
         ? Geometry.dividers(tree.rawTree, ws.num, true) : []
+    readonly property var handles: Geometry.grips(lines)
     readonly property int unit: panel.compact ? 44 : 68
     readonly property int slots: panel.workspaceCount + (panel.settings.dynamicWorkspaces ? 1 : 0)
     property int opened: -1
@@ -20,12 +21,20 @@ Item {
     // apply a gesture to a replacement window or a renumbered workspace.
     readonly property string stamp: JSON.stringify([ws?.num, slots, ws?.windows.map(w => w.id), lines.map(d =>
         [d.parentId, d.id, d.other, d.axis, d.x, d.y, d.width, d.height, d.before, d.after])])
-    onStampChanged: close()
+    // Stevia's exclusive zone changes geometry without changing the layout.
+    // Keep action menus alive for keyboard show/hide; only topology changes
+    // should cancel an open menu or gesture.
+    readonly property string topologyStamp: JSON.stringify([ws?.num, slots, ws?.windows.map(w => w.id), lines.map(d =>
+        [d.parentId, d.id, d.other, d.axis])])
+    onTopologyStampChanged: close()
     function close() { opened = -1; moving = 0; pending = null }
-    function resize(d, delta) {
-        delta = Math.round(delta)
-        if (!delta) { close(); return }
-        queue(resizeCommand(d, delta))
+    function equalize(d, both = false) {
+        const command = [d, both ? d.inner : null].filter(Boolean).map(split => {
+            const delta = Math.round((split.after - split.before) / 2)
+            return delta ? resizeCommand(split, delta) : ""
+        }).filter(Boolean).join("; ")
+        if (command) queue(command)
+        else close()
     }
     function resizeCommand(d, delta) {
         return "[con_id=" + d.id + "] resize " + (delta > 0 ? "grow " : "shrink ")
@@ -53,11 +62,11 @@ Item {
     Timer { id: settle; interval: 150; onTriggered: splits.tree.refresh() }
 
     Instantiator {
-        model: splits.lines.length
+        model: splits.handles.length
         delegate: PanelWindow {
             id: layer
             required property int index
-            readonly property var d: splits.lines[index] ?? null
+            readonly property var d: splits.handles[index] ?? null
             readonly property bool across: d?.axis === "x"
             readonly property bool expanded: splits.opened === index
             readonly property real cx: d ? d.x + d.width / 2 - screen.x : 0
@@ -66,10 +75,17 @@ Item {
             screen: panel.screen
             anchors { left: true; right: true; top: true; bottom: true }
             exclusiveZone: 0
+            // This stretched layer tracks Sway's usable area. Stevia can
+            // report visibility before Sway commits the new tile sizes.
+            // Coalesce configure events from all handles into one snapshot.
+            onWidthChanged: settle.restart()
+            onHeightChanged: settle.restart()
             color: "transparent"
             visible: !!d && (splits.opened < 0 || expanded)
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: expanded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            // Touch menus must not take keyboard focus: Stevia hides its
+            // OSK when another layer takes it. Desktop menus keep Escape.
+            WlrLayershell.keyboardFocus: expanded && !panel.virtualInput ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             mask: Region { item: layer.expanded ? outside : grip }
             Shortcut { sequence: "Escape"; enabled: layer.expanded; onActivated: splits.close() }
             MouseArea {
@@ -85,31 +101,38 @@ Item {
                 x: Math.round(layer.cx - width / 2); y: Math.round(layer.cy - height / 2)
                 visible: !layer.expanded
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: layer.across ? Qt.SplitHCursor : Qt.SplitVCursor
-                property real origin: 0
+                cursorShape: layer.d?.inner ? Qt.SizeAllCursor : layer.across ? Qt.SplitHCursor : Qt.SplitVCursor
+                property point origin
                 property int delta: 0
+                property int innerDelta: 0
                 property string start: ""
                 property bool dragging: false
                 property var initial: null
                 property int sent: 0
-                readonly property string identity: JSON.stringify([splits.ws?.num, layer.d?.parentId,
-                    layer.d?.id, layer.d?.other, layer.d?.axis])
+                property int innerSent: 0
+                readonly property string identity: JSON.stringify([splits.ws?.num,
+                    [layer.d, layer.d?.inner].map(d => [d?.parentId, d?.id, d?.other, d?.axis])])
                 onIdentityChanged: if (start) reset()
                 // Keep pointer coordinates relative to the surface, even as Sway
                 // reports new geometry and the input region follows the split.
                 function position(mouse) {
-                    const p = mapToItem(parent, mouse.x, mouse.y)
-                    return layer.across ? p.x : p.y
+                    return mapToItem(parent, mouse.x, mouse.y)
                 }
                 function flush() {
-                    if (!dragging || start !== identity || sent === delta) return
-                    panel.sway(splits.resizeCommand(initial, delta - sent))
-                    sent = delta
+                    if (!dragging || start !== identity) return
+                    const commands = []
+                    if (sent !== delta) commands.push(splits.resizeCommand(initial, delta - sent))
+                    if (initial.inner && innerSent !== innerDelta)
+                        commands.push(splits.resizeCommand(initial.inner, innerDelta - innerSent))
+                    if (!commands.length) return
+                    panel.sway(commands.join("; "))
+                    sent = delta; innerSent = innerDelta
                     settle.restart()
                 }
                 Timer { id: frame; interval: 32; onTriggered: grip.flush() }
                 function reset() {
                     frame.stop(); start = ""; dragging = false; delta = 0; sent = 0; initial = null
+                    innerDelta = 0; innerSent = 0
                 }
                 onPressed: mouse => {
                     reset()
@@ -124,19 +147,25 @@ Item {
                 }
                 onDoubleClicked: {
                     reset()
-                    if (layer.d) splits.resize(layer.d, (layer.d.after - layer.d.before) / 2)
+                    if (layer.d) splits.equalize(layer.d, true)
                 }
-                onPositionChanged: mouse => {
-                    if (!pressed || start !== identity || !initial) return
-                    const diff = position(mouse) - origin
-                    if (!dragging && Math.abs(diff) < 6) return
-                    dragging = true
-                    const d = initial
+                function snapped(d, diff) {
+                    if (!diff) return 0
                     const total = d.before + d.after
                     let size = d.before + diff
                     for (const fraction of [0.25, 1/3, 0.5, 2/3, 0.75])
                         if (Math.abs(size - total * fraction) < 9) size = total * fraction
-                    delta = Math.round(Math.max(48, Math.min(total - 48, size)) - d.before)
+                    return Math.round(Math.max(48, Math.min(total - 48, size)) - d.before)
+                }
+                onPositionChanged: mouse => {
+                    if (!pressed || start !== identity || !initial) return
+                    const p = position(mouse)
+                    const main = layer.across ? p.x - origin.x : p.y - origin.y
+                    const cross = !initial.inner ? 0 : layer.across ? p.y - origin.y : p.x - origin.x
+                    if (!dragging && Math.hypot(main, cross) < 6) return
+                    dragging = true
+                    delta = snapped(initial, main)
+                    innerDelta = initial.inner ? snapped(initial.inner, cross) : 0
                     if (!frame.running) frame.start()
                 }
                 onCanceled: reset()
@@ -146,7 +175,8 @@ Item {
                     reset()
                 }
                 Accessible.role: Accessible.Button
-                Accessible.name: "Resize split; hold for layout controls"
+                Accessible.name: layer.d?.inner ? "Resize three tiles in two directions; hold for layout controls"
+                    : "Resize split; hold for layout controls"
                 Accessible.onPressAction: splits.opened = layer.index
             }
             Canvas {
@@ -156,8 +186,14 @@ Item {
                 height: width
                 readonly property real offset: grip.dragging && grip.initial && layer.d
                     ? grip.initial.before + grip.delta - layer.d.before : 0
-                x: Math.round(layer.cx - width/2 + (layer.across ? offset : 0))
-                y: Math.round(layer.cy - height/2 + (layer.across ? 0 : offset))
+                readonly property real innerOffset: grip.dragging && grip.initial?.inner && layer.d?.inner
+                    ? grip.initial.inner.before + grip.innerDelta - layer.d.inner.before : 0
+                x: Math.round(layer.cx - width/2 + (layer.across ? offset : innerOffset))
+                y: Math.round(layer.cy - height/2 + (layer.across ? innerOffset : offset))
+                readonly property int junction: !layer.d?.inner ? 0
+                    : (layer.d.loneFirst ? 1 : 2) + (layer.d.inner.firstFocused ? 2 : 0)
+                onJunctionChanged: requestPaint()
+                onWidthChanged: requestPaint()
                 readonly property bool first: !!layer.d?.firstFocused
                 readonly property bool vertical: layer.across
                 onFirstChanged: requestPaint()
@@ -175,7 +211,28 @@ Item {
                     c.beginPath(); c.arc(r, r, r-2*rim, 0, 2*Math.PI); c.fill()
                     const angle = (vertical ? -Math.PI/2 : 0) + (first ? Math.PI : 0)
                     c.fillStyle = "white"
-                    c.beginPath(); c.arc(r, r, r-2*rim-0.7, angle, angle + Math.PI); c.fill()
+                    const radius = r-2*rim-0.7
+                    if (!junction) {
+                        c.beginPath(); c.arc(r, r, radius, angle, angle + Math.PI); c.fill()
+                        return
+                    }
+                    const split = layer.d
+                    const loneFirst = split.loneFirst
+                    const loneFocused = first === loneFirst
+                    const loneAngle = (vertical ? -Math.PI/2 : 0) + (loneFirst ? Math.PI : 0)
+                    const crossAngle = vertical ? (loneFirst ? 0 : Math.PI) : (loneFirst ? Math.PI/2 : -Math.PI/2)
+                    const innerFirst = split.inner.firstFocused
+                    const quarter = crossAngle - ((innerFirst === (vertical === loneFirst)) ? Math.PI/2 : 0)
+                    const start = loneFocused ? loneAngle : quarter
+                    c.beginPath(); c.moveTo(r, r)
+                    c.arc(r, r, radius, start, start + (loneFocused ? Math.PI : Math.PI/2)); c.fill()
+                    // Mark the third sector even when it shares the dark fill.
+                    c.strokeStyle = "#888888"; c.lineWidth = 0.8
+                    c.beginPath()
+                    for (const edge of [loneAngle, loneAngle + Math.PI, crossAngle]) {
+                        c.moveTo(r, r); c.lineTo(r + radius*Math.cos(edge), r + radius*Math.sin(edge))
+                    }
+                    c.stroke()
                 }
             }
             Rectangle {
@@ -188,7 +245,10 @@ Item {
                     id: ratio
                     anchors.centerIn: parent
                     readonly property int percent: grip.initial ? Math.round(100 * (grip.initial.before + grip.delta) / (grip.initial.before + grip.initial.after)) : 0
-                    text: percent + "%  " + (100-percent) + "%"
+                    readonly property int innerPercent: grip.initial?.inner ? Math.round(100 *
+                        (grip.initial.inner.before + grip.innerDelta) / (grip.initial.inner.before + grip.initial.inner.after)) : 0
+                    text: grip.initial?.inner ? (layer.across ? "↔ " + percent + "%   ↕ " + innerPercent + "%"
+                        : "↔ " + innerPercent + "%   ↕ " + percent + "%") : percent + "%  " + (100-percent) + "%"
                     font.family: panel.settings.mono; color: panel.paletteData.fg
                 }
             }
@@ -205,12 +265,15 @@ Item {
             }
             Item {
                 id: controls
-                readonly property var split: layer.d
-                readonly property bool horizontal: layer.across
+                property bool useInner: false
+                readonly property var split: useInner && layer.d?.inner ? layer.d.inner : layer.d
+                readonly property bool horizontal: split?.axis === "x"
+                readonly property int span: (layer.d?.inner ? 3 : 2) * step + splits.unit
+                onVisibleChanged: if (!visible) useInner = false
                 readonly property int step: splits.unit + (panel.compact ? 4 : 8)
                 visible: layer.expanded && !splits.moving
-                width: horizontal ? splits.unit : 2 * step + splits.unit
-                height: horizontal ? 2 * step + splits.unit : splits.unit
+                width: horizontal ? splits.unit : span
+                height: horizontal ? span : splits.unit
                 x: Math.round(Math.max(0, Math.min(parent.width-width, layer.cx-width/2)))
                 y: Math.round(Math.max(0, Math.min(parent.height-height, layer.cy-height/2)))
                 component Action: Key {
@@ -227,14 +290,22 @@ Item {
                 Action {
                     x: controls.horizontal ? 0 : controls.step
                     y: controls.horizontal ? controls.step : 0
-                    label: layer.across ? "⇄" : "⇅"; accessibleLabel: "Swap sides"
-                    onActivated: splits.queue("[con_id=" + layer.d.id + "] swap container with con_id " + layer.d.other)
+                    label: controls.horizontal ? "⇄" : "⇅"; accessibleLabel: "Swap sides"
+                    onActivated: splits.queue("[con_id=" + controls.split.id + "] swap container with con_id " + controls.split.other)
                 }
                 Action {
                     x: controls.horizontal ? 0 : 2*controls.step
                     y: controls.horizontal ? 2*controls.step : 0
                     label: "="; accessibleLabel: "Equalize split"
-                    onActivated: splits.resize(layer.d, (layer.d.after - layer.d.before)/2)
+                    onActivated: splits.equalize(controls.split)
+                }
+                Action {
+                    visible: !!layer.d?.inner
+                    x: controls.horizontal ? 0 : 3*controls.step
+                    y: controls.horizontal ? 3*controls.step : 0
+                    label: controls.horizontal ? "↕" : "↔"
+                    accessibleLabel: "Show controls for the other split"
+                    onActivated: controls.useInner = !controls.useInner
                 }
             }
             Rectangle {
