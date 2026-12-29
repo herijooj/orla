@@ -9,7 +9,7 @@ Item {
     id: tree
     visible: false
     property var rawTree: null
-    property var workspaces: emptyWorkspaces()
+    property var workspaces: []
     property bool empty: false
     property double expandedId: 0
     property bool pending: false
@@ -22,8 +22,14 @@ Item {
         return { x: value.x ?? 0, y: value.y ?? 0,
             width: value.width ?? 0, height: value.height ?? 0 }
     }
-    function emptyWorkspaces() {
-        return Array.from({length: panel.workspaceCount}, (_, index) => ({ num: index + 1, active: false,
+    function emptyWorkspaces(root) {
+        // Renames during reorder can leave stale entries in I3.workspaces.
+        // Size dynamic slots from the same snapshot as their previews.
+        const count = panel.settings.dynamicWorkspaces
+            ? Math.max(1, root.nodes.reduce((total, output) => total +
+                (output.nodes ?? []).filter(ws => ws.type === "workspace" && ws.num >= 1 && ws.num <= 32).length, 0))
+            : panel.workspaceCount
+        return Array.from({length: count}, (_, index) => ({ num: index + 1, active: false,
             rect: emptyRect(), windows: [] }))
     }
     function inspect(root) {
@@ -43,7 +49,7 @@ Item {
             leaf = next
         }
         if (leaf !== root) leaf.focused = true
-        const rows = emptyWorkspaces()
+        const rows = emptyWorkspaces(root)
         let vacant = false, expanded = 0
         function visit(node, workspace, floating, fullscreen) {
             const children = (node.nodes ?? []).concat(node.floating_nodes ?? [])
@@ -111,8 +117,20 @@ Item {
         onExited: if (tree.pending) Qt.callLater(tree.startSnapshot)
     }
     I3IpcListener {
-        subscriptions: ["window", "workspace", "output"]
+        subscriptions: ["window", "workspace", "output", "binding", "tick"]
         onIpcEvent: event => {
+            // Gesture bindings can send a tick without starting a Qt client.
+            if (event.type === "tick") {
+                if (JSON.parse(event.data).payload === "orla-apps") panel.toggle("Apps")
+                return
+            }
+            // Sway emits the binding even for nop; skip spawning a qs client.
+            if (event.type === "binding") {
+                const command = JSON.parse(event.data).binding?.command
+                if (command === "nop orla-toggle-chrome") panel.toggleChrome()
+                else if (command === "nop orla-overview") panel.toggle("Overview")
+                return
+            }
             if (event.type === "subscribe") { tree.refresh(); return }
             if (event.type === "output") { tree.refresh(); return }
             if (event.type !== "window" && event.type !== "workspace") return

@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.I3
 import Quickshell.Services.UPower
 
 Item {
@@ -65,7 +64,7 @@ Item {
         orientation: ListView.Horizontal
         clip: true
         model: panel.workspaceCount
-        currentIndex: (I3.focusedWorkspace?.num ?? 1) - 1
+        currentIndex: panel.workspaceTree?.workspaces.findIndex(ws => ws.active) ?? -1
         delegate: Key {
             id: slot
             required property int index

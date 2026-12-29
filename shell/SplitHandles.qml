@@ -129,7 +129,17 @@ Item {
                     sent = delta; innerSent = innerDelta
                     settle.restart()
                 }
-                Timer { id: frame; interval: 32; onTriggered: grip.flush() }
+                // Send the first motion immediately. Coalesce subsequent pointer
+                // events to one resize per frame, stopping when motion pauses.
+                Timer {
+                    id: frame
+                    interval: 16
+                    onTriggered: {
+                        if (grip.sent === grip.delta && grip.innerSent === grip.innerDelta) return
+                        grip.flush()
+                        if (grip.dragging) restart()
+                    }
+                }
                 function reset() {
                     frame.stop(); start = ""; dragging = false; delta = 0; sent = 0; initial = null
                     innerDelta = 0; innerSent = 0
@@ -166,7 +176,10 @@ Item {
                     dragging = true
                     delta = snapped(initial, main)
                     innerDelta = initial.inner ? snapped(initial.inner, cross) : 0
-                    if (!frame.running) frame.start()
+                    if (!frame.running) {
+                        flush()
+                        frame.start()
+                    }
                 }
                 onCanceled: reset()
                 onReleased: {

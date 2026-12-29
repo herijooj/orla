@@ -43,7 +43,7 @@ awk '/readonly property int toolbarHeight:/ {print; print "        readonly prop
 mv test.qml shell.qml
 # Simulate an external keyboard's exclusive zone without revealing chrome.
 awk '/property string menu: ""$/ {print; print "    property bool smokeKeyboardZone: false"; next}
-     /exclusiveZone: !isFullscreen && inputPanel/ {print "    exclusiveZone: smokeKeyboardZone ? 300 : (!isFullscreen && inputPanel ? panelHeight + bottomInset : 0)"; next}
+     /exclusiveZone: !isFullscreen && inputPanel/ {print; print "    property PanelWindow smokeKeyboard: PanelWindow {"; print "        anchors { left: true; right: true; bottom: true }"; print "        visible: panel.smokeKeyboardZone; implicitHeight: 300; exclusiveZone: 300"; print "    }"; next}
      /interval: 700; running: panel.watchOsk/ {print "        interval: 700; running: false; repeat: true; triggeredOnStart: true"; next}1' shell.qml > test.qml
 mv test.qml shell.qml
 cat > probe.qml.inc <<'QML'

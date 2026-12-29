@@ -87,11 +87,11 @@ PanelWindow {
         // up to a configured maximum. Ignore scratchpads and sparse,
         // high-numbered utility workspaces.
         if (settings.dynamicWorkspaces)
-            return Math.max(1, I3.workspaces.values.filter(ws => ws.num >= 1 && ws.num <= 32).length)
+            return Math.max(1, workspaceTree?.workspaces.length ?? 0)
         if (!(settings.extraWorkspaces ?? settings.desktopMode)) return base
         return I3.workspaces.values.reduce((n, ws) => ws.num <= 32 ? Math.max(n, ws.num) : n, base)
     }
-    onWorkspaceCountChanged: if (workspaceTree) workspaceTree.refresh()
+    onWorkspaceCountChanged: if (!settings.dynamicWorkspaces && workspaceTree) workspaceTree.refresh()
     readonly property bool barVisible: revealed
     property bool bluetoothTab: false
     readonly property DeviceState hardware: DeviceState {}
@@ -160,7 +160,11 @@ PanelWindow {
         else sway("fullscreen enable")
     }
     readonly property SwayTree workspaceTree: SwayTree {}
-    readonly property bool fitWorkspace: revealed && !inputPanel
+    // On desktop the corner and split handles have their own surfaces. Unmap
+    // the transparent workspace-sized overlay while only those are needed.
+    // Keep touch panels mapped to avoid a round trip on the first tap.
+    visible: virtualInput || revealed
+    readonly property bool fitWorkspace: !inputPanel
     readonly property bool chromeVisible: revealed && (!inputPanel || !oskVisible)
     function dismiss() { menu = ""; peeking = false; searchSeed = ""; splits.close() }
     SplitHandles { id: splits }
@@ -173,7 +177,7 @@ PanelWindow {
         screen: panel.screen
         anchors { left: true; right: true; top: true }
         readonly property int toolbarHeight: strip.implicitHeight
-        implicitHeight: panel.barVisible ? toolbarHeight : 16
+        implicitHeight: toolbarHeight
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
         color: panel.barVisible ? panel.paletteData.bg : "transparent"
@@ -192,27 +196,46 @@ PanelWindow {
     // Sway excludes Stevia's live keyboard zone for every overlay, including
     // a corner reveal with no menu. Input panels reserve their own space.
     anchors { left: true; right: true; bottom: true; top: panel.fitWorkspace }
-    margins.top: fitWorkspace ? topHeight : 0
+    margins.top: fitWorkspace ? statusBar.toolbarHeight : 0
     readonly property bool textEntry: (menu === "Search" && virtualInput) || (menu === "ConnectionsPanel" && !!page.item?.enteringPassword)
         || (menu === "Apps" && !!page.item?.typing)
-    // App text fields can raise the OSK independently of our menus. Poll
-    // Stevia's D-Bus Visible property (same call tablet-input uses;
-    // --auto-start=no so a stopped Stevia stays stopped). Quickshell
-    // 0.3.2 has no DBusObject property watch and busctl monitor needs
-    // eavesdropping (denied), so this poll stands until an upgrade.
-    // Only an open panel or temporarily revealed dock can cover an app's OSK.
+    // gdbus subscribes to ordinary signals, not privileged bus monitoring.
+    // Treat owner and property notifications as invalidations: read the
+    // actual boolean rather than parsing localized monitor output.
     readonly property bool watchOsk: virtualInput && (peeking || menu !== "")
     readonly property bool oskVisible: watchOsk && oskPoll.detected
-    onWatchOskChanged: if (!watchOsk) oskPoll.detected = false
+    Process {
+        id: oskMonitor
+        property bool ready: false
+        command: panel.settings.commands.oskMonitor ?? []
+        running: panel.virtualInput && panel.has("oskMonitor")
+        stdout: SplitParser {
+            onRead: line => {
+                oskMonitor.ready = true
+                oskPoll.request()
+            }
+        }
+        onExited: ready = false
+    }
+    // Older profiles and failed monitors retain the original polling path.
     Timer {
-        interval: 700; running: panel.watchOsk; repeat: true; triggeredOnStart: true
-        onTriggered: if (!oskPoll.running) oskPoll.running = true
+        interval: 700; running: panel.watchOsk && !oskMonitor.ready; repeat: true; triggeredOnStart: true
+        onTriggered: oskPoll.request()
     }
     Process {
         id: oskPoll
         property bool detected: false
+        property bool pending: false
+        function request() {
+            if (running) pending = true
+            else running = true
+        }
+        onExited: if (pending) {
+            pending = false
+            Qt.callLater(oskPoll.request)
+        }
         command: ["busctl", "--user", "--timeout=2s", "--auto-start=no", "get-property", "sm.puri.OSK0", "/sm/puri/OSK0", "sm.puri.OSK0", "Visible"]
-        stdout: StdioCollector { onStreamFinished: oskPoll.detected = panel.watchOsk && text.includes("true") }
+        stdout: StdioCollector { onStreamFinished: oskPoll.detected = text.trim() === "b true" }
     }
     // Explicitly revealed chrome captures printable keys to open Search.
     // Automatic chrome on an empty workspace and virtual input panels leave
@@ -247,7 +270,7 @@ PanelWindow {
     WlrLayershell.layer: !isFullscreen && (textEntry || oskVisible) ? WlrLayer.Top : WlrLayer.Overlay
     // The virtual pointer needs to reach the app behind the touchpad.
     readonly property bool dismissOutside: menu !== "Touchpad" && (menu !== "" || (peeking && !workspaceTree.empty))
-    implicitHeight: fitWorkspace ? 0 : inputPanel ? screen.height - topHeight : 1
+    implicitHeight: fitWorkspace ? 0 : screen.height - topHeight
     exclusiveZone: !isFullscreen && inputPanel ? panelHeight + bottomInset : 0
     color: menu === "Apps" ? paletteData.bg : "transparent"
     mask: Region {
