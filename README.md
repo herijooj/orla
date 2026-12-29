@@ -110,6 +110,8 @@ bindgesture swipe:3:up exec orla ipc call tablet apps
 
 ## Make it yours
 
+`"unmapIdleOverlay": true` releases the transparent workspace overlay while the controls are hidden. The corner and split handles remain available. This defaults to on for desktop and off for touch, where remapping may add latency to the first tap.
+
 Start with `~/.config/orla/settings.json`. Only override what you care about:
 
 ```json

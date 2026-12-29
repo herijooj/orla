@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.UPower
 
 Item {
@@ -28,28 +27,16 @@ Item {
     width: parent.width; height: toolbar.rowHeight
     // Stack readouts inside their buttons before sacrificing touch area.
     // Use the uncompressed count for the breakpoint to avoid a binding loop.
-    readonly property bool lanEnabled: panel.has("lanmouseStatus") && panel.has("lanmouseToggle")
-    readonly property int fixedUnits: lanEnabled ? 1 : 0
     // "+" only makes sense from a workspace that has windows: on an empty
     // workspace there is nothing to put on a new one, and the trailing
     // empty slot itself is the "new workspace" already.
     readonly property bool showPlus: (panel.settings.dynamicWorkspaces ?? false)
         && (panel.workspaceTree?.workspaces?.some(ws => ws.active && ws.windows.length > 0) ?? false)
-    readonly property bool compact: width < toolbar.rowHeight * (panel.workspaceCount + (showPlus ? 1 : 0) + fixedUnits + 3 + devices.normalUnits)
+    readonly property bool compact: width < toolbar.rowHeight * (panel.workspaceCount + (showPlus ? 1 : 0) + 3 + devices.normalUnits)
     readonly property int clockUnits: compact ? 1 : (panel.compact ? 4 : 3)
-    readonly property int controlUnits: fixedUnits + clockUnits
-    readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + (showPlus ? 1 : 0) + devices.units + controlUnits))))
-    readonly property int controlsWidth: controlUnits * unit
-    property bool lanOn: false
+    readonly property int unit: Math.max(toolbar.rowHeight, Math.min(Math.round(toolbar.rowHeight * 7 / 6), Math.floor(width / (panel.workspaceCount + (showPlus ? 1 : 0) + devices.units + clockUnits))))
+    readonly property int controlsWidth: clockUnits * unit
     SystemClock { id: clock; precision: SystemClock.Minutes }
-    Process {
-        id: lmStatus
-        command: panel.settings.commands.lanmouseStatus ?? []
-        running: strip.lanEnabled
-        stdout: StdioCollector { onStreamFinished: strip.lanOn = text.trim() === "on" }
-    }
-    Timer { id: lmRefresh; interval: 800; onTriggered: lmStatus.running = true }
-    Timer { interval: 15000; running: strip.lanEnabled; repeat: true; onTriggered: lmStatus.running = true }
     component Button: Key {
         width: strip.unit
         height: strip.height
@@ -132,14 +119,6 @@ Item {
         }
     }
     Item { id: gap; width: Math.max(0, strip.width - spaces.width - (plusButton.visible ? plusButton.width : 0) - strip.controlsWidth); height: 1 }
-    Button {
-        label: "󰍹"; size: panel.ui.type.symbol
-        visible: strip.lanEnabled
-        selected: strip.lanOn
-        accessibleLabel: "LAN Mouse: tap to toggle, hold to switch sides"
-        onActivated: { panel.run("lanmouseToggle", [], true); lmRefresh.restart() }
-        onHeld: panel.run("lanmouseCycle", [], true)
-    }
     Button {
         page: "Settings"
         selected: ["Settings", "SystemPanel", "Guide", "Tools", "Power"].includes(panel.menu)

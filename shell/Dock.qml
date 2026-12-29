@@ -6,7 +6,6 @@ import Quickshell.Io
 Rectangle {
     id: tray
     color: panel.paletteData.bg
-    width: panel.width
     property bool keyboardDisabled: false
     Process {
         id: keyboardMode
@@ -19,7 +18,6 @@ Rectangle {
         size: panel.ui.type.symbol
     }
     property int dropIndex: -1
-    property var sessionOrder: []
     function moveItem(from, to) {
         if (to < 0 || from === to || !groups[from] || !groups[to]) return
         // Running-only apps may move without becoming permanent favorites.
@@ -27,7 +25,7 @@ Rectangle {
         const source = keys[from]
         const pinned = keys.filter(key => panel.favorites.includes(key))
         keys.splice(to, 0, keys.splice(from, 1)[0])
-        sessionOrder = keys
+        panel.dockSessionOrder = keys
         if (!pinned.includes(source)) return
         const after = keys.filter(key => pinned.includes(key)).indexOf(source)
         if (pinned[after] !== source) panel.reorderFavorite(source, pinned[after])
@@ -46,7 +44,7 @@ Rectangle {
             items.get(id).windows.push(win)
         }
         const result = []
-        for (const key of sessionOrder) {
+        for (const key of panel.dockSessionOrder) {
             if (items.has(key)) result.push(Object.assign({key}, items.get(key)))
             items.delete(key)
         }

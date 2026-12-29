@@ -19,7 +19,7 @@ if orla init 2>/dev/null; then echo 'init overwrote user files' >&2; exit 1; fi
 cat > "$XDG_CONFIG_HOME/orla/settings.json" <<'PROFILE'
 {"colors":{"dark":{"bg":"#101010"}},"commands":{
   "status":["echo","50%"],"rotation":["true"],"caffeine":["true"],"theme":["true"],
-  "dnd":["true"],"lanmouseToggle":["true"],"lanmouseStatus":["true"]}}
+  "dnd":["true"]}}
 PROFILE
 # Include new components even before Git-based flakes pick them up.
 cp -R "$(dirname "$0")/../shell/." "$XDG_CONFIG_HOME/orla/shell/"
@@ -38,7 +38,7 @@ mv test.qml Apps.qml
 awk '/id: toolbar$/ {print; print "    readonly property var smokeDevices: devices"; print "    readonly property int smokeSpaceCount: spaces.count"; print "    readonly property var smokeLayout: spaces.currentItem?.smokeSize"; print "    readonly property var smokePlus: [plusButton.width, plusButton.height, plusFrame.width, plusFrame.height, plusButton.size, plusButton.visible]"; next}
 /id: slot$/ {print; print "            readonly property var smokeSize: [miniature.width, miniature.height]"; next}1' Bar.qml > test.qml
 mv test.qml Bar.qml
-awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip"; next}
+awk '/readonly property int toolbarHeight:/ {print; print "        readonly property var smokeBar: strip.item"; next}
      /readonly property bool oskVisible:/ {print "    property bool oskVisible: false"; next}1' shell.qml > test.qml
 mv test.qml shell.qml
 # Simulate an external keyboard's exclusive zone without revealing chrome.
@@ -97,15 +97,19 @@ cat > probe.qml.inc <<'QML'
             }
             const connection = panel.menu === "ConnectionsPanel" ? page.item : null
             const tabs = connection?.smokeTabs
-            const drawer = dock.children.find(item => item.objectName === "smokeDrawerButton")
-            const devices = panel.statusBar.smokeBar.smokeDevices
+            const tray = dock.item
+            const drawer = tray?.children.find(item => item.objectName === "smokeDrawerButton")
+            const expand = tray?.smokeExpand
+            const bar = panel.statusBar.smokeBar
+            const devices = bar?.smokeDevices
             return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
                 splits: splits.lines, handles: splits.handles, opened: splits.opened, moving: splits.moving,
-                favorites: panel.favorites, tasks: dock.groups.map(group => group.key), dropIndex: dock.dropIndex,
+                favorites: panel.favorites, tasks: tray?.groups.map(group => group.key) ?? [], dropIndex: tray?.dropIndex ?? -1,
+                dockLoaded: !!tray, barLoaded: !!bar, mapped: panel.visible,
                 hits: panel.menu === 'Search' ? page.item?.matches.length : null,
                 searchQuery: panel.menu === 'Search' ? page.item?.query : null,
-                expand: point(dock.smokeExpand, dock.smokeExpand.width/2, dock.smokeExpand.height/2),
-                devicesX: Math.round(devices.x + devices.width/2), unit: devices.unit, fullscreen: panel.isFullscreen,
+                expand: expand ? point(expand, expand.width/2, expand.height/2) : null,
+                devicesX: devices ? Math.round(devices.x + devices.width/2) : null, unit: devices?.unit, fullscreen: panel.isFullscreen,
                 peeking: panel.peeking, keyFocus: keyCapture.activeFocus, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
@@ -116,8 +120,8 @@ cat > probe.qml.inc <<'QML'
                 bg: panel.settings.colors.dark.bg,
                 centered: dock.x * 2 + dock.width === panel.width, tree: panel.settings.commands.tree.length,
                 ws: panel.workspaceTree.workspaces, visibleWs: o?.visibleWorkspaces.map(ws => ws.num),
-                emptyWs: o?.emptyDestinations.map(ws => ws.num), emptyCells, spaceCount: panel.statusBar.smokeBar.smokeSpaceCount,
-                mini: panel.statusBar.smokeBar.smokeLayout, plus: panel.statusBar.smokeBar.smokePlus,
+                emptyWs: o?.emptyDestinations.map(ws => ws.num), emptyCells, spaceCount: bar?.smokeSpaceCount,
+                mini: bar?.smokeLayout, plus: bar?.smokePlus,
                 cells, drop: o?.drop, closeId: o?.closeId, pressed: o?.pressedId, dragging: o?.dragging, pointer: o?.pointer })
         }
 QML
@@ -405,13 +409,13 @@ sway 'output HEADLESS-1 transform normal' >/dev/null
 profile="$XDG_CONFIG_HOME/orla/settings.json"
 for count in 5 10; do
 kill "$shell"; wait "$shell" || true
-density=touch; height=48; tile=64; control=56
-if [[ $count == 10 ]]; then density=compact; height=30; tile=48; control=40; fi
-jq --argjson n "$count" --arg density "$density" '.virtualInput=($n==5) | .density=$density | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
+density=touch; height=48; tile=64; control=56; warm=true
+if [[ $count == 10 ]]; then density=compact; height=30; tile=48; control=40; warm=false; fi
+jq --argjson n "$count" --arg density "$density" '.virtualInput=($n==5) | .unmapIdleOverlay=true | .density=$density | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
 mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
-expect ".top==0 and .drawer==null and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
-ipc reveal; expect '.peeking'
+expect "(.mapped|not) and .top==0 and .drawer==null and .dockLoaded==$warm and .barLoaded==$warm and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
+cursor set 24 8; tap; expect '.mapped and .peeking and .dockLoaded and .barLoaded'
 if [[ $density == compact ]]; then expect '.mini==[20,16]'; else expect '.mini==[35,28]'; fi
 cursor set "$((tile*3/2))" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
 sleep 2
@@ -439,9 +443,9 @@ printf 'drag\n' >&"${PAD[1]}"
 expect '.menu=="Search" and .favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.favorites'
 kill "$shell"; wait "$shell" || true
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
-expect '.favorites==["orla-Beta","orla-Gamma","orla-Alpha"] and .tasks[:3]==.favorites'
+expect '.favorites==["orla-Beta","orla-Gamma","orla-Alpha"]'
+ipc search; expect '.menu=="Search" and .hits==0 and .tasks[:3]==.favorites'
 echo "$count workspaces: three pins, immediate drag and persisted order passed"
-ipc search; expect '.menu=="Search" and .hits==0'
 # Reposition the running terminal without adding it to the saved pins.
 cursor set "$((dx+3*tile))" "$dy"
 printf 'drag\n' >&"${PAD[1]}"
@@ -454,7 +458,9 @@ cursor press button3; cursor release button3
 expect '.favorites[-1]=="Alacritty"'
 cursor press button3; cursor release button3
 expect '.menu=="Search" and (.favorites|length)==3'
-echo "$count workspaces: running task drag and right-click pin/unpin passed"
+ipc dismiss; expect ".menu==\"\" and .dockLoaded==$warm and .barLoaded==$warm"
+ipc search; expect '.menu=="Search" and .tasks[0]=="Alacritty"'
+echo "$count workspaces: running task drag, right-click pin/unpin and session order passed"
 wtype 'orla beta' -s 250 -k Return -s 150
 expect '.menu==""'
 grep -qx orla-Beta "$HOME/launched"
@@ -498,8 +504,8 @@ alacritty --title split-left -e sleep 60 > "$HOME/split-left.log" 2>&1 &
 alacritty --title split-right -e sleep 60 > "$HOME/split-right.log" 2>&1 &
 jq '.dynamicWorkspaces=true' "$profile" > "$profile.new"; mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
-expect '(.splits|length)==1 and .spaceCount==2'
-ipc reveal; expect '.peeking'
+expect '(.splits|length)==1 and (.ws|length)==2 and (.barLoaded|not)'
+ipc reveal; expect '.peeking and .spaceCount==2'
 expect '.plus[0]==.unit and .plus[1]==30 and .plus[2:4]==.mini and .plus[4]==19 and .plus[5]'
 ipc dismiss; expect '(.peeking|not) and (.splits|length)==1'
 split_menu

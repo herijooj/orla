@@ -117,7 +117,9 @@ PanelWindow {
         leftPanel ? screen.height : controlPage ? ui.frame : inputPanel ? (compact ? 260 : 286) : (compact ? 300 : 352)))
     // Keep the file alive when the drawer's Loader unloads.
     readonly property var favorites: pins.ids.slice()
-    readonly property var dockIds: dock.groups.map(group => group.app?.id).filter(Boolean)
+    readonly property var dockIds: dock.item?.groups.map(group => group.app?.id).filter(Boolean) ?? []
+    // Running-only ordering is session state, not part of the dock's view.
+    property var dockSessionOrder: []
     readonly property string arrangement: pins.arrangement
     FileView {
         id: favoritesFile
@@ -160,10 +162,9 @@ PanelWindow {
         else sway("fullscreen enable")
     }
     readonly property SwayTree workspaceTree: SwayTree {}
-    // On desktop the corner and split handles have their own surfaces. Unmap
-    // the transparent workspace-sized overlay while only those are needed.
-    // Keep touch panels mapped to avoid a round trip on the first tap.
-    visible: virtualInput || revealed
+    // The corner and split handles have independent surfaces. Touch profiles
+    // can release the full overlay too, while keeping their controls loaded.
+    visible: revealed || !(settings.unmapIdleOverlay ?? !virtualInput)
     readonly property bool fitWorkspace: !inputPanel
     readonly property bool chromeVisible: revealed && (!inputPanel || !oskVisible)
     function dismiss() { menu = ""; peeking = false; searchSeed = ""; splits.close() }
@@ -173,16 +174,38 @@ PanelWindow {
         if (peeking || menu !== "") dismiss()
         else showChrome()
     }
+    component ChromeLoader: Loader {
+        // Touch keeps chrome warm. Desktop unloads after the current input
+        // handler: a button may dismiss the panel before finishing its action.
+        required property bool shown
+        required property bool keepWarm
+        readonly property bool wanted: keepWarm || shown
+        active: false
+        visible: shown
+        function releaseIfHidden() { if (!wanted) active = false }
+        function sync() {
+            if (wanted) active = true
+            else Qt.callLater(releaseIfHidden)
+        }
+        onWantedChanged: sync()
+        Component.onCompleted: sync()
+    }
     property PanelWindow statusBar: PanelWindow {
         screen: panel.screen
         anchors { left: true; right: true; top: true }
-        readonly property int toolbarHeight: strip.implicitHeight
+        readonly property int toolbarHeight: strip.item?.implicitHeight ?? panel.rowHeight
         implicitHeight: toolbarHeight
         exclusiveZone: 0
         WlrLayershell.layer: WlrLayer.Overlay
         color: panel.barVisible ? panel.paletteData.bg : "transparent"
         mask: Region { item: panel.barVisible ? strip : corner }
-        Bar { id: strip; anchors.fill: parent; visible: panel.barVisible }
+        ChromeLoader {
+            id: strip
+            anchors.fill: parent
+            shown: panel.barVisible
+            keepWarm: panel.virtualInput
+            source: "Bar.qml"
+        }
         MouseArea {
             id: corner
             anchors { top: parent.top; left: parent.left }
@@ -354,10 +377,12 @@ PanelWindow {
             source: "MetricsFooter.qml"
         }
     }
-    Dock {
+    ChromeLoader {
         id: dock
-        anchors.bottom: parent.bottom
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: panel.chromeVisible ? ui.dockHeight : 0
-        visible: panel.chromeVisible
+        shown: panel.chromeVisible
+        keepWarm: panel.virtualInput
+        source: "Dock.qml"
     }
 }
