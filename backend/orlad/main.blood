@@ -1,0 +1,153 @@
+namespace orlad
+
+// inotify on containing directories, not on the replaceable files themselves.
+// IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE.
+priv fn subscribe(mut poller: std.sys.Poller, config: Config) -> std.sys.LinuxWatchHandles needs { std.sys.Fs, std.sys.Poll } {
+    let disabled = std.sys.LinuxWatchHandles { ifd: -1, ep: -1 }
+    if !config.provider.is_empty() { return disabled }
+    let handles = try { std.sys.pal_watch_linux_open()? } catch { _ => return disabled }
+    let runtime = if config.runtime.starts_with("/") { std.sys.pal_watch_linux_add_watch(handles.ifd, config.runtime, 968) } else { -1 }
+    let light = if !config.backlight.is_empty() { std.sys.pal_watch_linux_add_watch(handles.ifd, config.backlight, 968) } else { -1 }
+    if (runtime < 0 && light < 0) || (try std.sys.Poll.register(mut poller, handles.ifd, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))) is .Err(_) {
+        std.sys.pal_watch_linux_close(handles.ifd, handles.ep)
+        return disabled
+    }
+    handles
+}
+
+priv fn unsubscribe(handles: std.sys.LinuxWatchHandles) needs { std.sys.Fs } {
+    std.sys.pal_watch_linux_close(handles.ifd, handles.ep)
+}
+
+// Linux inotify_event: wd, mask, cookie, padded name length, NUL-terminated name.
+// A nameless event (overflow or watch loss) invalidates both cached fields.
+priv fn changes(fd: i32, mut buf: [u8]) -> u32 needs { std.sys.Fs } {
+    let n = std.sys.pal_watch_linux_read(fd, mut buf)
+    if n <= 0 { return 0 }
+    let size = n.to_u64()
+    let dirty = 0u32
+    let pos = 0u64
+    while pos + 16 <= size {
+        let len = buf[pos+12].to_u64() + buf[pos+13].to_u64() * 256
+        pos += 16
+        if len == 0 || pos + len > size { return 3 }
+        let end = pos
+        while end < pos + len && buf[end] != 0 { end += 1 }
+        let name = try { std.text.from_utf8_slice(buf[pos..end])? } catch { _ => "" }
+        if name == "tablet-rotation-locked" || name == "tablet-auto-brightness" { dirty = dirty | 1 }
+        if name == "brightness" || name == "max_brightness" { dirty = dirty | 2 }
+        pos += len
+    }
+    dirty
+}
+
+struct Stream {
+    last: Snapshot,
+    visible: bool = false,
+    due: u64 = 0,
+    line: std.bytes.Bytes,
+}
+
+priv fn publish(mut stream: Stream, move next: Snapshot, force: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    next.sequence = stream.last.sequence
+    if !force && next == stream.last { return }
+    next.sequence += 1
+    let json = std.json.encode<Snapshot>(next)
+    std.sys.Stdio.write_out_no_sigpipe("$json\n")?
+    stream.last = move next
+}
+
+priv fn refresh(mut stream: Stream, config: Config, force: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let next = observe(config)
+    publish(mut stream, move next, force)?
+    stream.due = std.sys.Clock.now() + 8000000000
+}
+
+// Cap unfinished lines even if the peer never sends a newline. Preserve partial
+// commands across reads; a single read can contain multiple explicit requests.
+priv fn commands(mut stream: Stream, mut config: Config, data: [u8], mut poller: std.sys.Poller, mut handles: std.sys.LinuxWatchHandles) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
+    for b in data {
+        if b != 10 {
+            if stream.line.len() < 65 { stream.line.push_byte(b) }
+            continue
+        }
+        let line = try { stream.line.to_str()?.trim() } catch { _ => "" }
+        let valid = stream.line.len() <= 64
+        stream.line.clear()
+        if !valid { continue }
+        if line == "hidden" {
+            if handles.ifd >= 0 {
+                std.sys.Poll.deregister(mut poller, handles.ifd)?
+                unsubscribe(handles)
+                handles = std.sys.LinuxWatchHandles { ifd: -1, ep: -1 }
+            }
+            stream.visible = false
+        } else if line == "visible" || line == "refresh" {
+            if config.provider.is_empty() && config.backlight.is_empty() { config.backlight = find_light() }
+            if line == "visible" && !stream.visible {
+                handles = subscribe(mut poller, config)
+                stream.visible = true
+            }
+            refresh(mut stream, config, true)?
+        }
+    }
+}
+
+priv fn watch(mut stream: Stream, mut config: Config) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
+    let poller = std.sys.Poll.open()?
+    defer std.sys.Poll.close(mut poller)?
+    let handles = std.sys.LinuxWatchHandles { ifd: -1, ep: -1 }
+    defer unsubscribe(handles)
+    let ready = Vec.new<std.sys.PollEvent>()
+    let input = std.bytes.Bytes.new()
+    let events = Vec.filled<u8>(8192, 0)
+    // epoll rejects ordinary files and /dev/null. Those can be read to EOF directly.
+    let direct = (try std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))) is .Err(_)
+    loop {
+        let now = std.sys.Clock.now()
+        let timeout: Option<u64> = if !stream.visible { .None } else if now >= stream.due { .Some(0) } else { .Some(stream.due - now) }
+        let stdin_ready = direct
+        let dirty = 0u32
+        if !direct {
+            let _ = std.sys.Poll.wait(mut poller, mut ready, timeout)?
+            for e in ready {
+                if e.token.raw == 1 { stdin_ready = true }
+                if e.token.raw == 2 && handles.ifd >= 0 { dirty = changes(handles.ifd, mut events) }
+            }
+        }
+        if stdin_ready {
+            input.clear()
+            if std.sys.Stdio.read_in_max(mut input, 4096)? == 0 { return }
+            commands(mut stream, mut config, input.view_of(), mut poller, mut handles)?
+        }
+        if stream.visible && std.sys.Clock.now() >= stream.due {
+            if config.provider.is_empty() && config.backlight.is_empty() { config.backlight = find_light() }
+            refresh(mut stream, config, false)?
+        } else if stream.visible && dirty != 0 {
+            let next = native(config, stream.last.brightness, (dirty & 2) != 0)
+            publish(mut stream, move next, false)?
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if (args.len() != 1 && args.len() != 3) || (args[0] != "status" && args[0] != "watch") || (args.len() == 3 && (args[1] != "--provider" || !args[2].starts_with("/"))) {
+            std.sys.Stdio.eprintln("usage: orlad status|watch [--provider /absolute/path]")
+            fail std.Malformed { at: 0 }
+        }
+        let config = Config {
+            runtime: std.sys.Env.var("XDG_RUNTIME_DIR").unwrap_or(""),
+            backlight: "",
+            provider: if args.len() == 3 { args[2].clone() } else { "" },
+        }
+        let stream = Stream { last: blank(), line: std.bytes.Bytes.new() }
+        if args[0] == "watch" {
+            watch(mut stream, mut config)?
+        } else {
+            if config.provider.is_empty() { config.backlight = find_light() }
+            refresh(mut stream, config, true)?
+        }
+    }
+}

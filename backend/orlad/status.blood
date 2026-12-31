@@ -1,0 +1,144 @@
+namespace orlad
+
+@derive(std.Json, std.Eq)
+pub struct Snapshot {
+    version: u64 = 1,
+    sequence: u64 = 0,
+    brightness: i64 = -1,
+    flags: Vec<str>,
+    unavailable: Vec<str>,
+}
+
+fn blank() -> Snapshot {
+    Snapshot { flags: Vec.new<str>(), unavailable: Vec.new<str>() }
+}
+
+struct Config {
+    runtime: str,
+    backlight: str,
+    provider: str,
+}
+
+fn find_light() -> str needs { std.sys.Env, std.sys.Fs } {
+    let path = std.sys.Env.var("ORLAD_BACKLIGHT").unwrap_or("")
+    if !path.is_empty() { return if path.starts_with("/") { path } else { "" } }
+    match (try std.sys.Fs.list("/sys/class/backlight")) {
+        .Ok(entries) => {
+            if entries.is_empty() { return "" }
+            "/sys/class/backlight/${entries[0].name}"
+        },
+        .Err(_) => "",
+    }
+}
+
+// A sysfs attribute fits one page. Do not rely on the apparent file size.
+priv fn attribute(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let fd = std.sys.Fs.open(path, .ReadNonBlock)?
+    defer std.sys.Fs.close(move fd)?
+    let data = std.bytes.Bytes.new()
+    let n = std.sys.Fs.read_some(fd, mut data)?
+    if n == 0 || n > 32 { fail std.Malformed { at: 0 } }
+    std.num.parse_u64(data.to_str()?.trim())?
+}
+
+priv fn percent(dir: str) -> i64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    if dir.is_empty() { return -1 }
+    let max = attribute("$dir/max_brightness")?
+    let level = attribute("$dir/brightness")?
+    if max == 0 || max > 4294967295 || level > max { return -1 }
+    ((level * 100 + max / 2) / max).to_i64()
+}
+
+priv fn flag(mut s: Snapshot, dir: str, file: str, name: str) needs { std.sys.Fs } {
+    match (try std.sys.Fs.stat("$dir/$file")) {
+        .Ok(info) => {
+            if info.kind is .File { s.flags.push(name.clone()) }
+            else { s.unavailable.push(name.clone()) }
+        },
+        .Err(e) => { if !(e.kind is .NotFound) { s.unavailable.push(name.clone()) } },
+    }
+}
+
+fn native(config: Config, cached: i64, read_light: bool) -> Snapshot needs { std.sys.Fs } {
+    let s = blank()
+    s.brightness = if read_light { try { percent(config.backlight)? } catch { _ => -1 } } else { cached }
+    if s.brightness < 0 { s.unavailable.push("brightness") }
+    let runtime = config.runtime
+    let valid = runtime.starts_with("/") && (try { std.sys.Fs.stat(runtime)?.kind is .Dir } catch { _ => false })
+    if valid {
+        flag(mut s, runtime, "tablet-rotation-locked", "rotation")
+        flag(mut s, runtime, "tablet-auto-brightness", "auto-brightness")
+    } else {
+        s.unavailable.push("rotation")
+        s.unavailable.push("auto-brightness")
+    }
+    s
+}
+
+// Provider stdout is data, never a shell command. Keep the entire encoded
+// snapshot comfortably below Linux PIPE_BUF even with JSON escaping.
+priv fn valid_flag(name: str) -> bool {
+    if name.len() == 0 || name.len() > 64 { return false }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        if !(b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 45 || b == 95 || b == 46 || b == 58) { return false }
+    }
+    true
+}
+
+priv fn parse_provider(text: str) -> Snapshot fails { std.Malformed } {
+    let s = blank()
+    let lines = text.lines()
+    if lines.is_empty() { fail std.Malformed { at: 0 } }
+    let first = lines[0].trim()
+    let number = if first.ends_with("%") { first[0..first.len()-1].clone() } else { first.clone() }
+    let value = try { std.num.parse_u64(number)? } catch { _ => 101u64 }
+    if value <= 100 { s.brightness = value.to_i64() }
+    else { s.unavailable.push("brightness") }
+    for i in 1..lines.len() {
+        let name = lines[i].trim()
+        if name.is_empty() || s.flags.contains(name) { continue }
+        if !valid_flag(name) || s.flags.len() >= 32 { fail std.Malformed { at: i } }
+        s.flags.push(name.clone())
+    }
+    s.flags.sort()
+    s
+}
+
+priv fn provider(path: str) -> Snapshot needs { std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let cmd = std.sys.command(path)
+    cmd.timeout_ns = 1000000000
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })?
+    let data = std.bytes.Bytes.new()
+    loop {
+        match (try child.read_stdout_some(mut data)) {
+            .Ok(n) => {
+                if n == 0 { break }
+                if data.len() > 4096 {
+                    std.sys.IoChild.abort(move child)
+                    fail std.Malformed { at: 4096 }
+                }
+            },
+            .Err(e) => {
+                std.sys.IoChild.abort(move child)
+                fail e
+            },
+        }
+    }
+    let status = std.sys.IoChild.wait(move child)?
+    if !(status is .Code { code: 0 }) { fail std.Malformed { at: 0 } }
+    parse_provider(data.to_str()?)?
+}
+
+fn observe(config: Config) -> Snapshot needs { std.sys.Fs, std.sys.Process } {
+    if config.provider.is_empty() { return native(config, -1, true) }
+    try { provider(config.provider)? } catch {
+        _ => {
+            let s = blank()
+            s.unavailable.push("brightness")
+            s.unavailable.push("flags")
+            s.unavailable.push("provider")
+            s
+        },
+    }
+}

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Build only. Run test.py independently on the target with the adjacent binary.
+set -euo pipefail
+cd "$(dirname "$0")"
+blood version
+blood check --offline
+blood build --offline -o orlad

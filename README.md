@@ -130,6 +130,12 @@ Start with `~/.config/orla/settings.json`. Only override what you care about:
 
 Restart Orla after editing settings. `orla profile` prints the base profile **before** these overrides. Commands are argument arrays, not shell strings, and programs must be available to the session. Treat settings and QML as executable code. Never put secrets in Nix settings or share an unreviewed profile.
 
+### Experimental session status stream (x86-64 Linux)
+
+The normal package still uses `commands.status`. To try the read-only Blood provider from a checkout, build `nix build .#orlad` and run `./result/bin/orlad status`. For an integrated shell, `nix run .#orla-with-orlad` enables the stream on the default profile. Stop any existing Orla instance first. The stream is a child of Quickshell; it does not install a system service.
+
+`commands.statusStream` accepts an argument array such as `["/absolute/path/to/orlad", "watch"]`. The native provider reads brightness, rotation lock and automatic brightness only. If your status script reports additional flags, do not replace it with that native subset. For compatibility use `["/absolute/path/to/orlad", "watch", "--provider", "/absolute/path/to/status-script"]` and retain `commands.status` for fallback. This adapter still runs the script; it is not a performance optimization. See [session state](docs/SESSION-STATE.md) for the design and intended scope.
+
 **Want to change the interface itself?** Run `orla init` (or `nix run . -- init`) once. It copies editable QML into `~/.config/orla/shell/` and refuses to overwrite an existing directory. Start Orla again. Edit `Bar.qml`, `Dock.qml` or `Apps.qml` directly. No Nix rebuild is needed. Your copy takes precedence over future packaged QML; rename it to return to the packaged version. The profile stays separate, so your copy doesn't pin old store paths.
 
 For a checkout, `ORLA_SHELL_DIR="$PWD/shell" nix run .` runs the working tree. `ORLA_CONFIG` selects an override file; `ORLA_PROFILE` selects a complete base profile. Favorites and folder order are kept in `$XDG_STATE_HOME/tablet-favorites.json` (default `~/.local/state`) for compatibility with the original setup.

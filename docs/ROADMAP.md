@@ -52,3 +52,7 @@ Keep automatic tiling, predictable workspace positions and direct access to freq
 - [ ] Evaluate horizontal pages, folder popovers, drag-to-pin and clearer drop targets.
 - [ ] Explore dropping an app onto a workspace to launch it there. Decide how to handle apps that reuse existing windows before implementing this.
 - [ ] Recheck touch targets, keyboard space, both orientations, idle CPU and memory. Update Guide.qml with every gesture change.
+
+## 7. Session state
+
+- [ ] Prototype the optional [session state stream](SESSION-STATE.md) against the existing status hook. Measure the complete shell and helper before choosing a deployment model.
