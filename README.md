@@ -2,7 +2,7 @@
 
 **My take on a touch-first Linux desktop.** Built with Sway and Quickshell, originally for a Surface tablet.
 
-[![Orla on a Surface: five workspaces and a floating dock over an amber-lit computer room](docs/screenshots/desktop.webp)](docs/GALLERY.md)
+[![Orla on a Surface: miniature workspace layouts and a floating dock over an amber-lit computer room](docs/screenshots/desktop.webp)](docs/GALLERY.md)
 
 [Try it](#try-it) · [Install](#install-with-home-manager) · [Make it yours](#make-it-yours) · [Screenshots & gestures](docs/GALLERY.md)
 
@@ -12,11 +12,7 @@ Orla is the setup I use. Take it as it is, change a button, or use the source as
 
 ## Workspaces at a glance
 
-[![Orla’s workspace overview with tiled windows, empty workspaces and a window list](docs/screenshots/overview.webp)](docs/GALLERY.md#workspace-overview)
-
-The top bar shows miniature layouts instead of workspace numbers. The active workspace is inverted and its focused tile is filled. The bottom magnifier toggles Search. Open Overview with the optional Super+Tab binding to see larger previews without showing window contents. Tap a window to focus it, or drag it to another workspace and let Sway fit it into place. You stay in the overview, so you can move several windows in a row.
-
-For a window that's too small to tap or hidden behind another, choose **List** on its workspace. Tap its title to focus it, or **Close → Confirm** to close just that window (**Close** alone in compact mode). [See the portrait layout and gestures](docs/GALLERY.md#workspace-overview).
+The top bar shows miniature layouts instead of workspace numbers. The active workspace is inverted and its focused tile is filled. The bottom magnifier toggles Search. An optional Overview IPC call (`orla ipc call tablet overview`) is also available if you bind a shortcut to it.
 
 ## Split handles
 
@@ -32,7 +28,7 @@ The handles don't reserve any screen space. Regular split handles disappear in f
 
 ## How it works
 
-- Touch the **upper-left corner**. The bar and dock appear over your work. Tap outside to dismiss. On an empty workspace they stay visible.
+- Reveal the bar and dock from the **upper-left corner** (`"corner"`, default), by swiping up the **bottom-center pill** (`"pill"`), or with your keyboard binding (`"none"`). Tap outside or press Escape to dismiss. On an empty workspace they stay visible.
 - Drag brightness or volume sideways, use a mouse wheel, or tap for sliders. Hold volume to mute. Hold brightness for automatic adjustment on supported hardware.
 - Tap Wi-Fi or Bluetooth to open the corresponding device list. Hold Wi-Fi for advanced settings or Bluetooth to toggle the adapter. The battery and clock open system tools and power controls.
 - Tap a miniature layout to change workspaces. Hold it to send the focused window there and follow it.
@@ -42,11 +38,15 @@ The handles don't reserve any screen space. Regular split handles disappear in f
 - Tap the power profile to cycle through power saver (leaf), balanced (gauge) and performance (rocket, if supported).
 - Tap Expand beside × on the bottom bar to zoom into one window or restore the split. Sway still owns tiling, keyboard shortcuts and window placement.
 
-| Applications | System |
+| Applications | Machine Corner |
 | --- | --- |
-| [![Application drawer and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![System tools and metrics](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
+| [![Application drawer and search](docs/screenshots/drawer.webp)](docs/screenshots/drawer.webp) | [![Compact Machine Corner with date, battery and metrics](docs/screenshots/settings.webp)](docs/screenshots/settings.webp) |
 
-These screenshots are from my Surface. The [gallery](docs/GALLERY.md) shows the same overview in portrait and with the on-screen keyboard open. See the [roadmap](docs/ROADMAP.md) for what's next.
+| Split handles | Search |
+| --- | --- |
+| [![Split handle menu and per-tile controls](docs/screenshots/split-menu.webp)](docs/GALLERY.md#split-handles) | [![Dedicated Search panel above the dock](docs/screenshots/search.webp)](docs/GALLERY.md#search) |
+
+These screenshots are from my Surface. The [gallery](docs/GALLERY.md) also shows the reveal pill and the combined three-tile handle. See the [roadmap](docs/ROADMAP.md) for what's next.
 
 ## Try it
 
@@ -108,7 +108,7 @@ bindsym Mod4+Tab exec orla ipc call tablet overview
 bindgesture swipe:3:up exec orla ipc call tablet apps
 ```
 
-`reveal` shows the bar and dock without opening a menu, while `toggleChrome` shows or hides them. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
+`reveal` shows the bar and dock without opening a menu, while `toggleChrome` shows or hides them (and `toggleKeyboardChrome` toggles them without capturing typing for Search). `search`, `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
 
 ## Make it yours
 

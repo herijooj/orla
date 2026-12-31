@@ -1,53 +1,47 @@
 # Orla on a Surface
 
-I took these screenshots on my Surface, running Orla at 125% scale. The overview uses a few temporary terminal windows with sample titles to show how Sway splits the screen. The wallpaper, installed apps and optional device controls reflect my setup.
+I took these screenshots on my Surface running Orla `v0.2.0` with dynamic workspaces, `autoSplit`, and pill reveal enabled. The wallpaper, installed apps and optional device controls reflect my setup.
 
-## From the corner
+## Empty desktop and bars
 
-![The desktop with Orla's top bar and dock](screenshots/desktop.webp)
+![The desktop with Orla's miniature workspace bar and floating dock](screenshots/desktop.webp)
 
-On an empty workspace, the bar and dock stay visible. Open an app and they get out of the way. Touch the upper-left corner to bring them back without resizing your work. The orange corner in [Orla's mark](brand/orla.svg) is a reminder of that gesture. On my Surface, tapping Super toggles both bars; typing while they are visible opens the dedicated Search panel. [Set up your own shortcuts](../README.md#optional-keyboard-shortcuts).
+On an empty workspace, the bar and dock stay visible. Open an app and they get out of the way. By default, touch the upper-left corner to bring them back without resizing your work—the orange corner in [Orla's mark](brand/orla.svg) is a reminder of that gesture. On my Surface, `"revealMode": "pill"` replaces the corner with a small bottom-center pill you swipe up, and tapping Super toggles both bars. Desktop setups can use `"revealMode": "none"` with a keyboard binding. [Configure reveal modes and shortcuts](../README.md#make-it-yours).
 
-## Workspace overview
+## Reveal pill and split handles
 
-![Five numbered workspaces and a window list in landscape](screenshots/overview.webp)
+![Two tiled terminals with the centered split handle and bottom reveal pill](screenshots/pill.webp)
 
-Use the optional Super+Tab binding to toggle Overview. The magnifying glass now opens Search. The previews show window positions, not contents. An empty outline is a workspace you can use right away.
+When tiled windows share the screen and the bars are hidden, Orla projects an outlined black-and-white circle onto the divider. The white half faces the focused side. Drag across the divider to resize live, or drag along it to preview **Rotate** or **Equalize**. In a two-tile layout, drag to an edge to expand the larger tile; a half-circle handle lets you pull inward to restore the split.
 
-- Tap the number or unused space **inside a preview** to switch workspaces. Tap a window to focus it.
-- Drag a window to another preview. Release when the destination is outlined. Sway handles the tiling and the overview stays open. Release outside the other previews to cancel.
-- Tap **List** on an occupied workspace to reach small or covered windows. Tap a title to focus it, or **Close → Confirm** to close just that window. **Cancel** leaves it open.
+Tap or right-click the circle to reveal split controls (**↻** rotate, **⇄** swap, **=** equalize) and per-tile actions (**↗** move, expand, **×** close):
 
-In portrait, the same five workspaces and list fit into two columns instead of three.
+![Split handle action menu and per-tile controls](screenshots/split-menu.webp)
 
-[<img src="screenshots/overview-portrait.webp" alt="Workspace overview in portrait with two columns" width="420">](screenshots/overview-portrait.webp)
+For three tiles in a T layout, the two perpendicular dividers share one circle at their junction, with the focused sector filled white. Drag diagonally to adjust both splits:
 
-## Applications
+![Combined three-tile split handle at a T junction](screenshots/split-junction.webp)
+
+## Applications and Search
 
 ![Application drawer with search and a grid of launchers](screenshots/drawer.webp)
 
 Tap the applications button in the dock to open or close the drawer. Apps already in the dock don't take another slot. Hold an app to edit its position, pin it or drop it onto another app to create a folder. Drop at an edge to reorder. Search includes apps inside folders.
 
-## With the keyboard open
+The magnifying glass in the dock opens the dedicated Search panel directly. On keyboard setups, starting to type while the bars are revealed opens Search with the first character preserved:
 
-![The overview and dock fit above the on-screen keyboard in landscape](screenshots/keyboard.webp)
-
-Tap the keyboard button to show or hide it. Hold it to change whether the keyboard opens automatically. The dock and workspace previews fit above the keyboard, so you can switch windows without putting it away.
+![Dedicated Search panel above the dock and on-screen keyboard](screenshots/search.webp)
 
 ## One button, two tools
 
-| Tap: virtual touchpad | Hold: editing keys |
-| --- | --- |
-| [![Touchpad and precision controls](screenshots/touchpad.webp)](screenshots/touchpad.webp) | [![Editing shortcuts](screenshots/keys.webp)](screenshots/keys.webp) |
-
 **Tap** the touchpad button, then slide to move and tap to click. Choose **Drag**, move the pointer and tap **Release** to drop. **Hold** the touchpad button to get editing keys instead.
 
-## System
+## Machine Corner
 
-![System tools and performance metrics](screenshots/settings.webp)
+![Compact Machine Corner with date, battery status, microSD toggle, metrics and session buttons](screenshots/settings.webp)
 
-Tap the clock or battery for system tools, the gesture guide and session actions. The bar shows the time and battery percentage; System adds the date and a battery estimate when available. Only this page samples the metrics in the footer.
+Tap the clock or battery for the compact Machine Corner. The bar shows the time and battery percentage; this panel adds the date, battery estimate and net watts when discharging or charging, optional hardware switches (such as microSD, or power profile if omitted from `bar.center`), and the metrics footer. Only this surface samples CPU, memory and storage metrics. Tap **•••** for Utilities, Tools and the gesture guide, or the power icon for Session actions.
 
-Brightness, volume and connections are in the bar. The power profile switch lives there too, unless you leave it out of `bar.center`, in which case it appears in System. Optional controls depend on your host's commands and hardware.
+Brightness, volume and connections live in the top bar. Optional controls depend on your host's commands and hardware.
 
 [Back to installation and customization](../README.md#try-it)

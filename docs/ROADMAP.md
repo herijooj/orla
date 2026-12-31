@@ -1,6 +1,6 @@
 # Orla roadmap
 
-Keep automatic tiling, five workspaces, one top-left reveal corner and direct access to frequent commands. Test changes in a headless Sway session before trying them on real hardware. These milestones describe the reference setup, not requirements for downstream configurations.
+Keep automatic tiling, predictable workspace positions and direct access to frequent commands. Test changes in a headless Sway session before trying them on real hardware. These milestones describe the reference setup, not requirements for downstream configurations.
 
 ## 1. Shell checkpoint
 
@@ -32,10 +32,19 @@ Keep automatic tiling, five workspaces, one top-left reveal corner and direct ac
 ## 4. Split handles
 
 - [x] Replace Arrange with live split handles and per-tile actions.
+- [x] Combine perpendicular dividers in three-tile T layouts into one junction grip.
+- [x] Add drag-along-divider Rotate/Equalize previews and reversible edge-expand return handles.
 - [x] Test nested splits, resizing, rotation, swaps, workspace moves, expand and hold-to-close in headless Sway.
 - [ ] Evaluate handle visibility and pointer targets on a compact keyboard workstation.
 
-## 5. Drawer and polish
+## 5. Compact desktop, reveal modes and performance
+
+- [x] Replace the full System panel with the compact Machine Corner and content-sized detail pages.
+- [x] Add `revealMode` (`"corner"`, `"pill"`, `"none"`), `toggleKeyboardChrome` and dedicated Search panel.
+- [x] Load desktop controls on demand, support `unmapIdleOverlay` and handle Sway events without spawning Qt clients.
+- [x] Exercise pill reveal, idle overlay unmapping, split gestures and compact layouts in headless Sway.
+
+## 6. Drawer and polish
 
 - [x] Toggle the drawer from the dock, keep metrics on System and expose timed bar/dock reveal over IPC.
 - [x] Test drawer search, folder renaming and reopening in both orientations.
