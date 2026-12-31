@@ -12,6 +12,10 @@ mkdir -p "$XDG_DATA_HOME/applications" "$XDG_STATE_HOME"
 for app in Alpha Beta Gamma; do
   printf '[Desktop Entry]\nType=Application\nName=Orla %s\nExec=true\n' "$app" > "$XDG_DATA_HOME/applications/orla-$app.desktop"
 done
+# Exercise both the decoded image and the failed-image initial without an icon theme.
+printf '%s\n' '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="12"/></svg>' > "$work/icon.svg"
+printf 'Icon=%s/icon.svg\n' "$work" >> "$XDG_DATA_HOME/applications/orla-Alpha.desktop"
+printf 'Icon=%s/missing.svg\n' "$work" >> "$XDG_DATA_HOME/applications/orla-Beta.desktop"
 orla init
 if orla init 2>/dev/null; then echo 'init overwrote user files' >&2; exit 1; fi
 # Fill the toolbar enough to exercise compact portrait readouts without
@@ -31,7 +35,8 @@ mv test.qml ConnectionsPanel.qml
 awk '/id: tray$/ {print; print "    readonly property var smokeExpand: expandButton"; next}
 /accessibleLabel: "Applications"$/ {print; print "        objectName: \"smokeDrawerButton\""; next}1' Dock.qml > test.qml
 mv test.qml Dock.qml
-awk '/id: drawer$/ {print; print "    property alias smokeField: field.text"; next}1' Apps.qml > test.qml
+awk '/id: drawer$/ {print; print "    property alias smokeField: field.text"; next}
+     /delegate: Image \{$/ {print; print "    objectName: drawer.byId.get(modelData)?.name || \"\""; next}1' Apps.qml > test.qml
 mv test.qml Apps.qml
 # IDs are private to their QML component. Expose geometry only in this copy;
 # all actions still enter through the isolated compositor's seat.
@@ -53,6 +58,18 @@ cat > probe.qml.inc <<'QML'
         function smokeZone(visible: bool): void { panel.smokeKeyboardZone = visible }
         function smokeKeyboard(visible: bool): void { panel.smokeKeyboardZone = visible; oskPoll.detected = visible }
         function seedSearch(text: string): void { panel.searchSeed = text; panel.menu = "Search" }
+        function drawerIcons(): bool {
+            let ready = false, fallback = false
+            function visit(item) {
+                if (item.objectName === "Orla Alpha" && item.asynchronous && item.status === Image.Ready)
+                    ready = !item.children[0].visible
+                if (item.objectName === "Orla Beta" && item.status === Image.Error)
+                    fallback = item.children[0].visible && item.children[0].text === "O"
+                for (const child of item.children) visit(child)
+            }
+            if (page.item) visit(page.item)
+            return ready && fallback
+        }
         function folderTest(): string {
             const d = page.item
             d.smokeField = "Orla Alpha"
@@ -240,6 +257,8 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   # Reveal chrome, then open and close the drawer with the dock button.
   cursor set 24 8; tap; expect '.menu=="" and .drawer!=null'
   tap_at '.drawer'; expect_page Apps
+  for _ in {1..40}; do [[ $(ipc drawerIcons) == true ]] && break; sleep .05; done
+  [[ $(ipc drawerIcons) == true ]] || { echo 'Drawer icon or fallback missing' >&2; exit 1; }
   for action in folderTest renameTest reopenTest; do
     result=$(ipc "$action"); [[ $result == ok ]] || { echo "Drawer: $result" >&2; exit 1; }
     # Let FileView finish each asynchronous write before the next edit.

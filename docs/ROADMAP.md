@@ -46,6 +46,7 @@ Keep automatic tiling, predictable workspace positions and direct access to freq
 
 ## 6. Drawer and polish
 
+- [x] Load drawer icons asynchronously. Keep touch targets fixed and show the app's first letter while loading or if decoding fails.
 - [x] Toggle the drawer from the dock, keep metrics on System and expose timed bar/dock reveal over IPC.
 - [x] Test drawer search, folder renaming and reopening in both orientations.
 - [ ] Evaluate horizontal pages, folder popovers, drag-to-pin and clearer drop targets.

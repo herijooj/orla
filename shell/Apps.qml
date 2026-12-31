@@ -239,11 +239,16 @@ Item {
                                 readonly property string iconName: drawer.byId.get(modelData)?.icon || modelData
                                 width: tile.entry.ids ? (panel.compact ? 26 : 34) : panel.ui.appsIcon
                                 height: width
+                                // Let labels and hit targets appear before cold SVGs finish decoding.
+                                asynchronous: true
+                                cache: true
                                 sourceSize: Qt.size(width, height)
                                 source: iconName.startsWith("/") ? "file://" + iconName : Quickshell.iconPath(iconName, modelData)
                                 Text {
                                     anchors.centerIn: parent
-                                    visible: parent.status === Image.Error
+                                    visible: parent.status !== Image.Ready
+                                    textFormat: Text.PlainText
+                                    Accessible.ignored: true
                                     text: (drawer.byId.get(parent.modelData)?.name || "?").charAt(0)
                                     color: caption.color
                                     font.family: panel.settings.mono
