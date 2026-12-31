@@ -28,38 +28,107 @@ Item {
         [d.parentId, d.id, d.other, d.axis])])
     onTopologyStampChanged: close()
     function close() { opened = -1; moving = 0; pending = null }
-    function equalize(d, both = false) {
-        const command = [d, both ? d.inner : null].filter(Boolean).map(split => {
-            const delta = Math.round((split.after - split.before) / 2)
-            return delta ? resizeCommand(split, delta) : ""
-        }).filter(Boolean).join("; ")
-        if (command) queue(command)
+    function equalize(d) {
+        const delta = Math.round((d.after - d.before) / 2)
+        if (delta) queue(resizeCommand(d, delta))
         else close()
     }
     function resizeCommand(d, delta) {
         return "[con_id=" + d.id + "] resize " + (delta > 0 ? "grow " : "shrink ")
             + (d.axis === "x" ? "right " : "down ") + Math.abs(delta) + " px"
     }
-    function queue(command, target = 0) {
-        pending = { stamp, command, target, id: moving }
+    function swapCommand(d) { return "[con_id=" + d.id + "] swap container with con_id " + d.other }
+    // Save the pre-drag ratio before entering fullscreen. Only a gesture
+    // initiated here creates a return handle, never an app's own fullscreen.
+    property var edges: ({})
+    readonly property string edge: edges[tree.expandedId] ?? ""
+    function expandAt(d, side) {
+        const id = side > 0 ? d.leftBranch : d.rightBranch
+        const edge = d.axis === "x" ? (side > 0 ? "right" : "left") : (side > 0 ? "bottom" : "top")
+        const dimension = d.axis === "x" ? "width" : "height"
+        queue("[con_id=" + d.id + "] resize set " + dimension + " " + Math.round(d.before)
+            + " px; [con_id=" + id + "] fullscreen enable", 0, { id, edge })
+    }
+    function queue(command, target = 0, expansion = null) {
+        pending = { stamp, topology: topologyStamp, command, target, id: moving, expansion }
         timeout.restart()
         tree.refresh()
     }
     Connections {
         target: splits.tree
-        function onWorkspacesChanged() { Qt.callLater(splits.commit) }
+        function onWorkspacesChanged() {
+            for (const id of Object.keys(splits.edges)) {
+                if (!splits.tree.workspaces.some(row => row.windows.some(w => w.id === Number(id) && w.fullscreen))) {
+                    const next = Object.assign({}, splits.edges)
+                    delete next[id]
+                    splits.edges = next
+                }
+            }
+            Qt.callLater(splits.commit)
+        }
     }
     function commit() {
         if (!pending || tree.pending) return
         const edit = pending
         close()
-        if (stamp !== edit.stamp || !lines.length) return
+        if (!lines.length) return
+        if (edit.expansion) {
+            // The final live resize can still be in flight; topology, not pixels, must match.
+            if (topologyStamp !== edit.topology || ws.windows.length !== 2) return
+            const next = Object.assign({}, edges)
+            next[edit.expansion.id] = edit.expansion.edge
+            edges = next
+        } else if (stamp !== edit.stamp) return
         if (edit.target) panel.run("workspace", ["send", String(edit.target), String(edit.id)], true)
         else panel.sway(edit.command)
         settle.restart()
     }
     Timer { id: timeout; interval: 1000; onTriggered: splits.pending = null }
     Timer { id: settle; interval: 150; onTriggered: splits.tree.refresh() }
+
+    property PanelWindow returnHandle: PanelWindow {
+        id: restore
+        screen: panel.screen
+        visible: !!splits.edge && !panel.revealed && !panel.oskVisible
+        readonly property bool horizontal: splits.edge === "left" || splits.edge === "right"
+        readonly property int sign: splits.edge === "left" || splits.edge === "top" ? 1 : -1
+        anchors {
+            left: splits.edge === "left"; right: splits.edge === "right"
+            top: splits.edge === "top"; bottom: splits.edge === "bottom"
+        }
+        implicitWidth: horizontal ? 26 : 56
+        implicitHeight: horizontal ? 56 : 26
+        exclusiveZone: 0
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Overlay
+        Rectangle {
+            width: 40; height: 40; radius: 20
+            x: (restore.horizontal ? (restore.sign > 0 ? 0 : parent.width) : parent.width / 2) - 20
+            y: (restore.horizontal ? parent.height / 2 : (restore.sign > 0 ? 0 : parent.height)) - 20
+            readonly property bool ready: pull.pressed && pull.distance >= 28
+            color: ready ? "white" : "black"
+            border.color: ready ? "black" : "white"; border.width: 2
+        }
+        MouseArea {
+            id: pull
+            anchors.fill: parent
+            preventStealing: true
+            property real start: 0
+            readonly property real distance: ((restore.horizontal ? mouseX : mouseY) - start) * restore.sign
+            property double windowId: 0
+            onPressed: mouse => {
+                start = restore.horizontal ? mouse.x : mouse.y
+                windowId = splits.tree.expandedId
+            }
+            onReleased: mouse => {
+                const distance = ((restore.horizontal ? mouse.x : mouse.y) - start) * restore.sign
+                if (distance >= 28 && windowId === splits.tree.expandedId && splits.edge) panel.restoreLayout()
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: "Pull inward to restore the split"
+            Accessible.onPressAction: panel.restoreLayout()
+        }
+    }
 
     Instantiator {
         model: splits.handles.length
@@ -107,6 +176,13 @@ Item {
                 property int innerDelta: 0
                 property string start: ""
                 property bool dragging: false
+                property bool choosing: false
+                property real travel: 0
+                property int choice: 0
+                property int edgeSide: 0
+                readonly property int reach: layer.u + (panel.compact ? 16 : 44)
+                readonly property string rotateCommand: initial && !initial.inner
+                    ? Geometry.splitCommand(initial, layer.across ? "y" : "x") : ""
                 property var initial: null
                 property int sent: 0
                 property int innerSent: 0
@@ -142,7 +218,7 @@ Item {
                 }
                 function reset() {
                     frame.stop(); start = ""; dragging = false; delta = 0; sent = 0; initial = null
-                    innerDelta = 0; innerSent = 0
+                    innerDelta = 0; innerSent = 0; choosing = false; travel = 0; choice = 0; edgeSide = 0
                 }
                 onPressed: mouse => {
                     reset()
@@ -151,13 +227,6 @@ Item {
                     start = identity
                     origin = position(mouse)
                     splits.tree.refresh()
-                }
-                onPressAndHold: if (!dragging && start === identity) {
-                    reset(); splits.opened = layer.index
-                }
-                onDoubleClicked: {
-                    reset()
-                    if (layer.d) splits.equalize(layer.d, true)
                 }
                 function snapped(d, diff) {
                     if (!diff) return 0
@@ -171,9 +240,26 @@ Item {
                     if (!pressed || start !== identity || !initial) return
                     const p = position(mouse)
                     const main = layer.across ? p.x - origin.x : p.y - origin.y
-                    const cross = !initial.inner ? 0 : layer.across ? p.y - origin.y : p.x - origin.x
-                    if (!dragging && Math.hypot(main, cross) < 6) return
-                    dragging = true
+                    const cross = layer.across ? p.y - origin.y : p.x - origin.x
+                    if (!dragging) {
+                        if (Math.hypot(main, cross) < (panel.compact ? 6 : 10)) return
+                        // Favor resizing on diagonals. Junctions need both axes.
+                        choosing = !initial.inner && Math.abs(cross) > 1.5 * Math.abs(main)
+                        dragging = true
+                    }
+                    if (choosing) {
+                        const along = layer.across ? p.y - layer.cy : p.x - layer.cx
+                        const off = layer.across ? p.x - layer.cx : p.y - layer.cy
+                        travel = Math.max(-reach, Math.min(reach, along))
+                        choice = Math.abs(off) > layer.u || Math.abs(along) < reach - layer.u / 2
+                            ? 0 : along > 0 ? 1 : rotateCommand ? -1 : 0
+                        return
+                    }
+                    if (!initial.inner && initial.pair && initial.leftTile && initial.rightTile && splits.ws.windows.length === 2) {
+                        const pos = layer.across ? p.x : p.y
+                        const length = layer.across ? layer.width : layer.height
+                        edgeSide = pos <= 36 ? -1 : pos >= length - 36 ? 1 : 0
+                    }
                     delta = snapped(initial, main)
                     innerDelta = initial.inner ? snapped(initial.inner, cross) : 0
                     if (!frame.running) {
@@ -182,14 +268,21 @@ Item {
                     }
                 }
                 onCanceled: reset()
-                onReleased: {
-                    flush()
-                    if (dragging) splits.tree.refresh()
+                onReleased: mouse => {
+                    const tap = !dragging && initial && start === identity && contains(Qt.point(mouse.x, mouse.y))
+                    if (initial && start === identity && edgeSide) splits.expandAt(initial, edgeSide)
+                    else if (choice < 0 && rotateCommand) splits.queue(rotateCommand)
+                    else if (choice > 0 && layer.d) splits.equalize(layer.d)
+                    else if (dragging && !choosing) {
+                        flush()
+                        splits.tree.refresh()
+                    }
                     reset()
+                    if (tap) splits.opened = layer.index
                 }
                 Accessible.role: Accessible.Button
-                Accessible.name: layer.d?.inner ? "Resize three tiles in two directions; hold for layout controls"
-                    : "Resize split; hold for layout controls"
+                Accessible.name: layer.d?.inner ? "Resize three tiles in two directions; tap for layout controls"
+                    : "Resize split; tap for layout controls"
                 Accessible.onPressAction: splits.opened = layer.index
             }
             Canvas {
@@ -199,7 +292,7 @@ Item {
                 height: width
                 readonly property real offset: grip.dragging && grip.initial && layer.d
                     ? grip.initial.before + grip.delta - layer.d.before : 0
-                readonly property real innerOffset: grip.dragging && grip.initial?.inner && layer.d?.inner
+                readonly property real innerOffset: grip.choosing ? grip.travel : grip.dragging && grip.initial?.inner && layer.d?.inner
                     ? grip.initial.inner.before + grip.innerDelta - layer.d.inner.before : 0
                 x: Math.round(layer.cx - width/2 + (layer.across ? offset : innerOffset))
                 y: Math.round(layer.cy - height/2 + (layer.across ? innerOffset : offset))
@@ -248,19 +341,44 @@ Item {
                     c.stroke()
                 }
             }
+            component DragTarget: Rectangle {
+                id: option
+                required property int direction
+                required property var divider
+                readonly property bool selected: grip.choice === direction
+                visible: grip.choosing && (direction > 0 || !!grip.rotateCommand)
+                width: divider.u; height: width
+                x: Math.round(divider.cx - width / 2 + (divider.across ? 0 : direction * grip.reach))
+                y: Math.round(divider.cy - height / 2 + (divider.across ? direction * grip.reach : 0))
+                color: selected ? panel.paletteData.fg : panel.paletteData.bg
+                border.color: panel.paletteData.fg
+                Text {
+                    anchors.centerIn: parent
+                    text: option.direction < 0 ? "↻" : "="
+                    font.family: panel.settings.mono
+                    font.pixelSize: panel.compact ? 22 : 30
+                    color: option.selected ? panel.paletteData.bg : panel.paletteData.fg
+                }
+            }
+            DragTarget { direction: -1; divider: layer }
+            DragTarget { direction: 1; divider: layer }
             Rectangle {
-                visible: grip.dragging
+                visible: grip.dragging && !grip.choosing
+                x: Math.max(0, Math.min(parent.width - width, dot.x + (dot.width - width) / 2))
+                y: dot.y >= height + 12 ? dot.y - height - 12 : dot.y + dot.height + 12
                 color: panel.paletteData.bg
-                width: ratio.implicitWidth + 20; height: 32
-                x: Math.max(0, Math.min(parent.width-width, dot.x + dot.width/2 - width/2))
-                y: Math.max(0, dot.y - 44)
+                border.color: panel.paletteData.fg
+                width: grip.edgeSide ? height : ratio.implicitWidth + 24
+                height: panel.compact ? 32 : 42
                 Text {
                     id: ratio
                     anchors.centerIn: parent
                     readonly property int percent: grip.initial ? Math.round(100 * (grip.initial.before + grip.delta) / (grip.initial.before + grip.initial.after)) : 0
                     readonly property int innerPercent: grip.initial?.inner ? Math.round(100 *
                         (grip.initial.inner.before + grip.innerDelta) / (grip.initial.inner.before + grip.initial.inner.after)) : 0
-                    text: grip.initial?.inner ? (layer.across ? "↔ " + percent + "%   ↕ " + innerPercent + "%"
+                    font.pixelSize: grip.edgeSide ? (panel.compact ? 22 : 28) : (panel.compact ? 14 : 18)
+                    text: grip.edgeSide ? "󰊓"
+                        : grip.initial?.inner ? (layer.across ? "↔ " + percent + "%   ↕ " + innerPercent + "%"
                         : "↔ " + innerPercent + "%   ↕ " + percent + "%") : percent + "%  " + (100-percent) + "%"
                     font.family: panel.settings.mono; color: panel.paletteData.fg
                 }
@@ -304,7 +422,7 @@ Item {
                     x: controls.horizontal ? 0 : controls.step
                     y: controls.horizontal ? controls.step : 0
                     label: controls.horizontal ? "⇄" : "⇅"; accessibleLabel: "Swap sides"
-                    onActivated: splits.queue("[con_id=" + controls.split.id + "] swap container with con_id " + controls.split.other)
+                    onActivated: splits.queue(splits.swapCommand(controls.split))
                 }
                 Action {
                     x: controls.horizontal ? 0 : 2*controls.step

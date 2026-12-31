@@ -59,12 +59,9 @@ Rectangle {
             onActivated: tile.editRequested("[con_id=" + tile.win.id + "] fullscreen enable")
         }
         Action {
-            label: "×"; accessibleLabel: (panel.compact ? "Close " : "Hold to close ") + (tile.win?.title ?? "window")
-            clickOnly: panel.compact
-            holdOnly: !panel.compact
-            function closeTile() { tile.editRequested("[con_id=" + tile.win.id + "] kill") }
-            onActivated: if (panel.compact) closeTile()
-            onHeld: if (!panel.compact) closeTile()
+            label: "×"; accessibleLabel: "Close " + (tile.win?.title ?? "window")
+            clickOnly: true
+            onActivated: tile.editRequested("[con_id=" + tile.win.id + "] kill")
         }
     }
 }

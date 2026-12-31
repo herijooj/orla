@@ -103,14 +103,14 @@ cat > probe.qml.inc <<'QML'
             const bar = panel.statusBar.smokeBar
             const devices = bar?.smokeDevices
             return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
-                splits: splits.lines, handles: splits.handles, opened: splits.opened, moving: splits.moving,
+                edge: splits.edge, returnHandle: splits.returnHandle.visible, splits: splits.lines, handles: splits.handles, opened: splits.opened, moving: splits.moving,
                 favorites: panel.favorites, tasks: tray?.groups.map(group => group.key) ?? [], dropIndex: tray?.dropIndex ?? -1,
                 dockLoaded: !!tray, barLoaded: !!bar, mapped: panel.visible,
                 hits: panel.menu === 'Search' ? page.item?.matches.length : null,
                 searchQuery: panel.menu === 'Search' ? page.item?.query : null,
                 expand: expand ? point(expand, expand.width/2, expand.height/2) : null,
                 devicesX: devices ? Math.round(devices.x + devices.width/2) : null, unit: devices?.unit, fullscreen: panel.isFullscreen,
-                peeking: panel.peeking, keyFocus: keyCapture.activeFocus, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
+                pill: panel.revealPill.visible, captures: panel.menuFocus, peeking: panel.peeking, keyFocus: keyCapture.activeFocus, tile: panel.ui.tile, control: panel.ui.control, loaded: page.status === Loader.Ready && !!page.item,
                 metrics: footer.active || !!footer.item || footer.height > 0,
                 metricsLoaded: footer.status === Loader.Ready && !!footer.item,
                 popupWidth: popup.width, popupHeight: popup.height,
@@ -305,7 +305,12 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
     read -r sx sy axis < <(jq -r '.handles[0] | [(.x+.width/2|round),(.y+.height/2|round),.axis] | @tsv' <<<"$state")
     cursor set "$sx" "$sy"
   }
-  split_menu(){ sleep .2; handle; sleep .06; cursor press button3; cursor release button3; expect '.opened==0'; }
+  split_menu(){
+    # After a layout change Sway may reconfigure the grip again. Aim at
+    # its settled coordinates, not the first tree received after the edit.
+    sleep .3; expect '(.handles|length)>0'; handle; sleep .08; tap
+    expect '.opened==0'
+  }
   # Keyboard-only geometry/focus changes must not cancel an open action menu.
   split_menu
   ipc smokeKeyboard true
@@ -325,6 +330,17 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
     tap; expect ".opened==-1 and .splits[0].axis!=\"$axis\" and (.splits|length)==1"
   }
   rotate_split; rotate_split
+  # Preview only while pressed, and commit once on release.
+  slide_action(){
+    sleep .25; handle; sleep .08
+    printf 'drag\n' >&"${PAD[1]}"; sleep .1
+    if [[ $axis == x ]]; then printf 'move 0 %d\n' "$1" >&"${PAD[1]}"; else printf 'move %d 0\n' "$1" >&"${PAD[1]}"; fi
+    sleep .15; expect ".splits[0].axis==\"$axis\" and .opened==-1"
+    printf 'drag\n' >&"${PAD[1]}"; sleep .1; expect ".opened==-1 and ($2)"
+  }
+  original_axis=$(jq -r '.splits[0].axis' <<<"$state")
+  slide_action -84 ".splits[0].axis!=\"$original_axis\""
+  slide_action -84 ".splits[0].axis==\"$original_axis\""
   split_menu; first=$(jq '.splits[0].id' <<<"$state"); tap
   expect ".opened==-1 and .splits[0].other==$first"
   split_menu; tap; expect ".opened==-1 and .splits[0].id==$first"
@@ -338,9 +354,21 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   expect_tree ".. | objects | select(.id?==$first) | .rect.$dimension < $before+75 and .rect.$dimension > $before+50"
   printf 'drag\n' >&"${PAD[1]}"
   expect '.splits[0] | .before > .after+100'
-  split_menu
-  if [[ $axis == x ]]; then cursor set "$sx" "$((sy+76))"; else cursor set "$((sx+76))" "$sy"; fi
-  tap; expect '.opened==-1 and ((.splits[0].before-.splits[0].after|abs)<=2)'
+  # Expand from an unequal split and pull the edge back to the original size.
+  saved=$(jq '.splits[0].before' <<<"$state")
+  sleep .3; handle; sleep .1
+  printf 'drag\n' >&"${PAD[1]}"; sleep .1
+  if [[ $axis == x ]]; then edge=right; move='1800 0'; back='-60 0'; else edge=bottom; move='0 1800'; back='0 -60'; fi
+  printf 'move %s\n' "$move" >&"${PAD[1]}"; sleep .25
+  expect '(.fullscreen|not)'
+  printf 'drag\n' >&"${PAD[1]}"
+  expect ".fullscreen and .returnHandle and .edge==\"$edge\""
+  sleep .25
+  if [[ $axis == x ]]; then cursor set "$((width-8))" "$((sy-12))"; else cursor set "$sx" "$((1536*1024/width-8))"; fi
+  sleep .1; printf 'drag\n' >&"${PAD[1]}"; sleep .1
+  printf 'move %s\n' "$back" >&"${PAD[1]}"; sleep .1; printf 'drag\n' >&"${PAD[1]}"
+  expect "(.fullscreen|not) and (.returnHandle|not) and ((.splits[0].before-$saved|abs)<=2)"
+  slide_action 84 '((.splits[0].before-.splits[0].after|abs)<=2)'
   split_menu
   tile_button "$(jq '.splits[0].other' <<<"$state")" -68
   tap; expect '.moving==.splits[0].other'
@@ -348,7 +376,7 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   echo "$width: split handle rotation, swap, resize, equalize and move picker passed"
   cursor set 24 8; tap; expect '.drawer!=null and .top==48'
   expect '.expand[1]==.drawer[1] and .expand[0]==.width-1.5*.tile'
-  tap_at '.expand'; expect '.fullscreen and .menu==""'
+  tap_at '.expand'; expect '.fullscreen and (.returnHandle|not) and .menu==""'
   # Top-layer surfaces can report visible but be hidden behind fullscreen.
   # Simulate the keyboard signal and prove the dock actually receives taps.
   ipc keyboard true
@@ -395,9 +423,7 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   printf 'drag\n' >&"${PAD[1]}"
   expect_tree "([.. | objects | select(.id? == $nested) | .rect][0]) != $before"
   ipc dismiss
-  split_menu; tile_button "$nested" 68; tap; sleep .2
-  expect '.opened==0 and (.ws[0].windows|length)==3'
-  cursor press button1; sleep .85; cursor release button1
+  split_menu; tile_button "$nested" 68; tap
   expect '.opened==-1 and (.ws[0].windows|length)==2'
   sway "[con_id=$third] kill" >/dev/null
   expect_tree "[.. | objects | select(.id? == $nested or .id? == $third)] | length==0"
@@ -411,11 +437,26 @@ for count in 5 10; do
 kill "$shell"; wait "$shell" || true
 density=touch; height=48; tile=64; control=56; warm=true
 if [[ $count == 10 ]]; then density=compact; height=30; tile=48; control=40; warm=false; fi
-jq --argjson n "$count" --arg density "$density" '.virtualInput=($n==5) | .unmapIdleOverlay=true | .density=$density | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
+jq --argjson n "$count" --arg density "$density" '.revealMode=(if $n==5 then "pill" else "none" end) | .virtualInput=($n==5) | .unmapIdleOverlay=true | .density=$density | .extraWorkspaces=($n==10) | .workspaceCount=$n | .commands.desktop=["sh","-c","echo $1 > $HOME/launched","launch"]' "$profile" > "$profile.new"
 mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
 expect "(.mapped|not) and .top==0 and .drawer==null and .dockLoaded==$warm and .barLoaded==$warm and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
-cursor set 24 8; tap; expect '.mapped and .peeking and .dockLoaded and .barLoaded'
+cursor set 24 8; tap; sleep .15; expect '(.mapped|not) and (.peeking|not)'
+if [[ $density == touch ]]; then
+  expect '.pill'
+  ipc keyboard true; expect '(.pill|not)'
+  ipc toggleKeyboardChrome; expect '.peeking and (.captures|not)'
+  ipc toggleKeyboardChrome; expect '(.peeking|not) and (.pill|not)'
+  ipc keyboard false; expect '.pill'
+  cursor set 768 1019; tap; sleep .1; expect '.pill and (.peeking|not)'
+  printf 'drag\n' >&"${PAD[1]}"; sleep .1
+  printf 'move 0 -48\n' >&"${PAD[1]}"; sleep .1
+  printf 'drag\n' >&"${PAD[1]}"
+else
+  expect '(.pill|not)'
+  ipc toggleChrome
+fi
+expect '.mapped and .peeking and .dockLoaded and .barLoaded and (.pill|not)'
 if [[ $density == compact ]]; then expect '.mini==[20,16]'; else expect '.mini==[35,28]'; fi
 cursor set "$((tile*3/2))" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
 sleep 2

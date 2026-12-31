@@ -20,13 +20,15 @@ For a window that's too small to tap or hidden behind another, choose **List** o
 
 ## Split handles
 
-Drag the outlined black-and-white circle between tiles to resize them live, or double-tap to equalize. The white half faces the focused side of a pair. Hold or right-click the circle for **↻** rotate, **⇄** swap and **=** equalize. Each tile also gets its own controls. Choose **↗** to move that window, then a workspace number or **+** on dynamic profiles. Tap the middle button to expand the tile. On tiles and the bottom bar, hold **×** for 650 ms to close in touch mode, or click **×** once in compact desktop mode. Right-clicking **×** never closes a window. Escape on desktop or tap outside to cancel.
+Drag the outlined black-and-white circle between tiles to resize them live. The white half faces the focused side of a pair. Tap or right-click the circle for **↻** rotate, **⇄** swap and **=** equalize. Each tile also gets its own controls. Choose **↗** to move that window, then a workspace number or **+** on dynamic profiles. Tap the middle button to expand the tile. Tap **×** on a tile to close it. On the bottom bar, hold **×** for 650 ms in touch mode or click once in compact desktop mode. Right-clicking **×** never closes a window. Escape on desktop or tap outside to cancel.
 
-For three tiles in a row, rotate the circle between the two you want above and below each other. The other tile stays beside them. The two dividers now share one circle where they meet. Drag diagonally to adjust both splits, or double-tap to equalize both. Hold or right-click the circle to switch between controls for the pair and the larger split.
+Drag along a divider to preview **Rotate** (up or left) or **Equalize** (down or right). Release on the highlighted action to apply it, or return to the circle to cancel. With two tiles, drag across the divider to the screen edge and release to expand the larger tile. Pull the half-circle inward to restore the pre-drag split. This return handle is specific to edge expansion; normal fullscreen stays clear.
+
+For three tiles in a row, rotate the circle between the two you want above and below each other. The other tile stays beside them. The two dividers now share one circle where they meet. Drag diagonally to adjust both splits. Tap or right-click the circle to switch between controls for the pair and the larger split.
 
 Set `"autoSplit": true` to split the previously focused tile along its longer dimension when a new tiled window opens next to it. Wide tiles become columns and tall tiles become rows. Leave it off if a separate autotiling daemon manages placement.
 
-The handles don't reserve any screen space. They disappear in fullscreen, while shell menus are open, or when floating windows are present.
+The handles don't reserve any screen space. Regular split handles disappear in fullscreen, while shell menus are open, or when floating windows are present.
 
 ## How it works
 
@@ -109,6 +111,8 @@ bindgesture swipe:3:up exec orla ipc call tablet apps
 `reveal` shows the bar and dock without opening a menu, while `toggleChrome` shows or hides them. `overview`, `apps` and `settings` toggle their respective panels; `dismiss` closes them.
 
 ## Make it yours
+
+`"revealMode"` selects `"corner"` (default), `"none"` (use your keyboard binding), or `"pill"` (swipe up 24 logical pixels from bottom center). The pill reserves no layout space, but its 112 × 10 input region intercepts taps. It disappears in fullscreen, while the bars are shown, and when the monitored virtual keyboard is visible. A keyboard integration can call `tablet toggleKeyboardChrome` to toggle the bars without redirecting typing into Search. Keep an independent shortcut for fullscreen.
 
 `"unmapIdleOverlay": true` releases the transparent workspace overlay while the controls are hidden. The corner and split handles remain available. This defaults to on for desktop and off for touch, where remapping may add latency to the first tap.
 

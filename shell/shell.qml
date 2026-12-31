@@ -108,6 +108,9 @@ PanelWindow {
     readonly property bool leftPanel: menu === "Apps" || menu === "Overview"
     // Once revealed, the bar and dock stay until explicitly dismissed.
     property bool peeking: false
+    property bool keyboardPeek: false
+    readonly property string revealMode: settings.revealMode ?? "corner"
+    readonly property bool pillVisible: revealMode === "pill" && !revealed && !isFullscreen && !oskVisible
     readonly property bool revealed: (workspaceTree.empty && !isFullscreen) || peeking || menu !== ""
     readonly property int topHeight: barVisible ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
@@ -167,9 +170,9 @@ PanelWindow {
     visible: revealed || !(settings.unmapIdleOverlay ?? !virtualInput)
     readonly property bool fitWorkspace: !inputPanel
     readonly property bool chromeVisible: revealed && (!inputPanel || !oskVisible)
-    function dismiss() { menu = ""; peeking = false; searchSeed = ""; splits.close() }
+    function dismiss() { menu = ""; peeking = false; keyboardPeek = false; searchSeed = ""; splits.close() }
     SplitHandles { id: splits }
-    function showChrome() { menu = ""; searchSeed = ""; peeking = true; keyCapture.forceActiveFocus() }
+    function showChrome() { keyboardPeek = false; menu = ""; searchSeed = ""; peeking = true; keyCapture.forceActiveFocus() }
     function toggleChrome() {
         if (peeking || menu !== "") dismiss()
         else showChrome()
@@ -190,7 +193,36 @@ PanelWindow {
         onWantedChanged: sync()
         Component.onCompleted: sync()
     }
+    // A separate small surface leaves the rest of the edge with the app.
+    property PanelWindow revealPill: PanelWindow {
+        screen: panel.screen
+        visible: panel.pillVisible
+        anchors.bottom: true
+        implicitWidth: 112
+        implicitHeight: 10
+        exclusiveZone: 0
+        WlrLayershell.layer: WlrLayer.Overlay
+        color: "transparent"
+        Rectangle {
+            anchors.centerIn: parent
+            width: 88; height: 4; radius: 2
+            color: "#dadada"
+            border.color: "#555555"
+        }
+        MouseArea {
+            anchors.fill: parent
+            preventStealing: true
+            property real startY: 0
+            onPressed: mouse => startY = mouse.y
+            onPositionChanged: mouse => {
+                if (pressed && startY - mouse.y >= 24) panel.showChrome()
+            }
+        }
+    }
     property PanelWindow statusBar: PanelWindow {
+        // Keep a configured layer while split handles settle, but never
+        // intercept the top edge unless a bar or corner is actually shown.
+        visible: panel.barVisible || panel.revealMode === "corner" || splits.lines.length > 0
         screen: panel.screen
         anchors { left: true; right: true; top: true }
         readonly property int toolbarHeight: strip.item?.implicitHeight ?? panel.rowHeight
@@ -209,8 +241,8 @@ PanelWindow {
         MouseArea {
             id: corner
             anchors { top: parent.top; left: parent.left }
-            width: 64; height: 16
-            visible: !panel.barVisible
+            width: panel.revealMode === "corner" ? 64 : 0; height: 16
+            visible: !panel.barVisible && panel.revealMode === "corner"
             onPressed: panel.showChrome()
         }
     }
@@ -225,7 +257,7 @@ PanelWindow {
     // gdbus subscribes to ordinary signals, not privileged bus monitoring.
     // Treat owner and property notifications as invalidations: read the
     // actual boolean rather than parsing localized monitor output.
-    readonly property bool watchOsk: virtualInput && (peeking || menu !== "")
+    readonly property bool watchOsk: virtualInput && (revealMode === "pill" || peeking || menu !== "")
     readonly property bool oskVisible: watchOsk && oskPoll.detected
     Process {
         id: oskMonitor
@@ -263,7 +295,7 @@ PanelWindow {
     // Explicitly revealed chrome captures printable keys to open Search.
     // Automatic chrome on an empty workspace and virtual input panels leave
     // keyboard focus with the application below.
-    readonly property bool menuFocus: !inputPanel && (menu !== "" || peeking)
+    readonly property bool menuFocus: !inputPanel && (menu !== "" || (peeking && !keyboardPeek))
     WlrLayershell.keyboardFocus: menuFocus ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     Item {
         id: keyCapture
@@ -325,6 +357,13 @@ PanelWindow {
         target: "tablet"
         function reveal(): void { panel.showChrome() }
         function toggleChrome(): void { panel.toggleChrome() }
+        function toggleKeyboardChrome(): void {
+            if (panel.peeking || panel.menu !== "") panel.dismiss()
+            else {
+                panel.keyboardPeek = true
+                panel.peeking = true
+            }
+        }
         function search(): void { panel.toggle("Search") }
         function apps(): void { panel.toggle("Apps") }
         function settings(): void { panel.toggle("Settings") }
