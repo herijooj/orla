@@ -41,6 +41,7 @@ Item {
     // Save the pre-drag ratio before entering fullscreen. Only a gesture
     // initiated here creates a return handle, never an app's own fullscreen.
     property var edges: ({})
+    property var expansionRequest: null
     readonly property string edge: edges[tree.expandedId] ?? ""
     function expandAt(d, side) {
         const id = side > 0 ? d.leftBranch : d.rightBranch
@@ -57,8 +58,16 @@ Item {
     Connections {
         target: splits.tree
         function onWorkspacesChanged() {
+            const request = splits.expansionRequest
+            if (request && splits.tree.expandedId === request.id) {
+                const next = Object.assign({}, splits.edges)
+                next[request.id] = request.edge
+                splits.edges = next
+                splits.expansionRequest = null
+                expansionTimeout.stop()
+            }
             for (const id of Object.keys(splits.edges)) {
-                if (!splits.tree.workspaces.some(row => row.windows.some(w => w.id === Number(id) && w.fullscreen))) {
+                if (!splits.tree.workspaces.some(row => row.fullscreenId === Number(id))) {
                     const next = Object.assign({}, splits.edges)
                     delete next[id]
                     splits.edges = next
@@ -75,15 +84,15 @@ Item {
         if (edit.expansion) {
             // The final live resize can still be in flight; topology, not pixels, must match.
             if (topologyStamp !== edit.topology || ws.windows.length !== 2) return
-            const next = Object.assign({}, edges)
-            next[edit.expansion.id] = edit.expansion.edge
-            edges = next
+            expansionRequest = edit.expansion
+            expansionTimeout.restart()
         } else if (stamp !== edit.stamp) return
         if (edit.target) panel.run("workspace", ["send", String(edit.target), String(edit.id)], true)
         else panel.sway(edit.command)
         settle.restart()
     }
     Timer { id: timeout; interval: 1000; onTriggered: splits.pending = null }
+    Timer { id: expansionTimeout; interval: 5000; onTriggered: splits.expansionRequest = null }
     Timer { id: settle; interval: 150; onTriggered: splits.tree.refresh() }
 
     property PanelWindow returnHandle: PanelWindow {
@@ -114,18 +123,23 @@ Item {
             anchors.fill: parent
             preventStealing: true
             property real start: 0
+            property real startX: 0
+            property real startY: 0
             readonly property real distance: ((restore.horizontal ? mouseX : mouseY) - start) * restore.sign
             property double windowId: 0
             onPressed: mouse => {
                 start = restore.horizontal ? mouse.x : mouse.y
+                startX = mouse.x; startY = mouse.y
                 windowId = splits.tree.expandedId
             }
             onReleased: mouse => {
                 const distance = ((restore.horizontal ? mouse.x : mouse.y) - start) * restore.sign
-                if (distance >= 28 && windowId === splits.tree.expandedId && splits.edge) panel.restoreLayout()
+                const tap = Math.hypot(mouse.x - startX, mouse.y - startY) < 8
+                if ((distance >= 28 || tap) && windowId === splits.tree.expandedId && splits.edge)
+                    panel.restoreLayout()
             }
             Accessible.role: Accessible.Button
-            Accessible.name: "Pull inward to restore the split"
+            Accessible.name: "Tap or pull inward to restore the split"
             Accessible.onPressAction: panel.restoreLayout()
         }
     }

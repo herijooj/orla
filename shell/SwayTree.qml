@@ -64,6 +64,8 @@ Item {
             floating = floating || node.type === "floating_con"
             if ((node.type === "con" || node.type === "floating_con") && node.fullscreen_mode)
                 fullscreen = node.id
+            if (fullscreen && workspace && !workspace.fullscreenId)
+                workspace.fullscreenId = fullscreen
             if (fullscreen && node.focused) expanded = fullscreen
             // app_id and X11 window identify actual views rather than split containers.
             if (workspace && (node.app_id || node.window || (node.pid && !children.length))) {
@@ -76,6 +78,11 @@ Item {
             for (const child of node.floating_nodes ?? []) visit(child, workspace, true, fullscreen)
         }
         visit(root, null, false, 0)
+        // A layer-shell overlay can take keyboard focus without leaving
+        // Sway fullscreen. Use the active workspace's container, not focus
+        // alone, so an Orla return handle cannot disappear with that focus.
+        const active = rows.find(row => row.active)
+        if (active) expanded = active.fullscreenId ?? 0
         if (opening) {
             const current = rows.find(row => row.windows.some(w => w.id === opening.id))
             if (current) {
@@ -88,9 +95,10 @@ Item {
             } else if (!pending) opening = null
         }
         rawTree = root
-        workspaces = rows
         empty = vacant
         expandedId = expanded
+        // Publish last: workspace listeners read expandedId synchronously.
+        workspaces = rows
     }
     Timer { id: regrouped; interval: 150; onTriggered: tree.refresh() }
     function refresh() {

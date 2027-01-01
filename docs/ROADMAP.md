@@ -15,6 +15,7 @@ Keep automatic tiling, predictable workspace positions and direct access to freq
 - [x] Verify that expanding and restoring one half of a 50/50 split preserves geometry.
 - [x] Restore before launching from the dock/drawer or cycling to another dock window. Verified a third Alacritty window opens focused in a three-way split. Explicit workspace switches bypass this logic.
 - [x] Check nested splits and restoring a fullscreen group in headless Sway.
+- [x] Keep the edge-expansion return handle available after focus changes; verify tap and inward-drag restore in headless Sway.
 - [ ] Check closing an expanded window and application-driven fullscreen. Do not assume the compositor exposes who requested fullscreen.
 
 ## 3. Visual overview

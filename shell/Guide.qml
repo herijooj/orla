@@ -18,7 +18,7 @@ Item {
             { dynamic: true, label: "+", hint: "New workspace at the end. Shown only on a workspace with windows; hold to move the window there" },
             { gap: true, label: "Split circle", hint: "White faces the focused window. Tap for controls. Drag across to resize, or along the divider to rotate or equalize. Release to apply" },
             { label: "↻  ⇄  =", hint: "Rotate neighbors into a pair, swap sides or equalize sizes" },
-            { label: "Two windows", hint: "Drag to an edge and release to expand. Pull the half-circle inward to restore" },
+            { label: "Two windows", hint: "Drag to an edge and release to expand. Tap or pull the half-circle inward to restore" },
             { label: "↗  󰊓  ×", hint: "Move to a workspace, expand, or tap × to close" },
             { gap: true, label: "Magnifier", hint: "Tap to open or close search" },
             { label: "Overview", hint: "Tap a workspace to switch or a window to focus; drag a preview to another workspace to move it without following. While dragging, drop on + for a new workspace" },

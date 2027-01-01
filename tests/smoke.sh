@@ -55,6 +55,18 @@ cat > probe.qml.inc <<'QML'
         function open(name: string): void { panel.toggle(name) }
         function pinTest(id: string): void { panel.toggleFavorite(id) }
         function keyboard(visible: bool): void { panel.oskVisible = visible }
+        function smokeFocusless(): void {
+            const copy = JSON.parse(JSON.stringify(panel.workspaceTree.rawTree))
+            const active = panel.workspaceTree.workspaces.find(row => row.active)?.num
+            function clearFocus(node) {
+                node.focused = false
+                node.focus = []
+                if (node.type === "workspace" && node.num === active) node.focused = true
+                for (const child of (node.nodes ?? []).concat(node.floating_nodes ?? [])) clearFocus(child)
+            }
+            clearFocus(copy)
+            panel.workspaceTree.inspect(copy)
+        }
         function smokeZone(visible: bool): void { panel.smokeKeyboardZone = visible }
         function smokeKeyboard(visible: bool): void { panel.smokeKeyboardZone = visible; oskPoll.detected = visible }
         function seedSearch(text: string): void { panel.searchSeed = text; panel.menu = "Search" }
@@ -119,7 +131,7 @@ cat > probe.qml.inc <<'QML'
             const expand = tray?.smokeExpand
             const bar = panel.statusBar.smokeBar
             const devices = bar?.smokeDevices
-            return JSON.stringify({ width: panel.width, menu: panel.menu, top: panel.topHeight,
+            return JSON.stringify({ width: panel.width, height: panel.height, menu: panel.menu, top: panel.topHeight,
                 edge: splits.edge, returnHandle: splits.returnHandle.visible, splits: splits.lines, handles: splits.handles, opened: splits.opened, moving: splits.moving,
                 favorites: panel.favorites, tasks: tray?.groups.map(group => group.key) ?? [], dropIndex: tray?.dropIndex ?? -1,
                 dockLoaded: !!tray, barLoaded: !!bar, mapped: panel.visible,
@@ -382,10 +394,25 @@ for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
   expect '(.fullscreen|not)'
   printf 'drag\n' >&"${PAD[1]}"
   expect ".fullscreen and .returnHandle and .edge==\"$edge\""
+  # A layer-shell focus change must not erase the active fullscreen container.
+  ipc smokeFocusless
+  expect ".fullscreen and .returnHandle and .edge==\"$edge\""
   sleep .25
   if [[ $axis == x ]]; then cursor set "$((width-8))" "$((sy-12))"; else cursor set "$sx" "$((1536*1024/width-8))"; fi
   sleep .1; printf 'drag\n' >&"${PAD[1]}"; sleep .1
   printf 'move %s\n' "$back" >&"${PAD[1]}"; sleep .1; printf 'drag\n' >&"${PAD[1]}"
+  expect "(.fullscreen|not) and (.returnHandle|not) and ((.splits[0].before-$saved|abs)<=2)"
+  # A tap on the return handle is an equivalent, discoverable exit path.
+  sleep .3; handle; sleep .1
+  printf 'drag\n' >&"${PAD[1]}"; sleep .1
+  printf 'move %s\n' "$move" >&"${PAD[1]}"; sleep .25
+  printf 'drag\n' >&"${PAD[1]}"
+  expect ".fullscreen and .returnHandle and .edge==\"$edge\""
+  read -r rx ry < <(jq -r 'if .edge == "right" then [(.width-8),(.height/2)]
+    elif .edge == "left" then [8,(.height/2)]
+    elif .edge == "bottom" then [(.width/2),(.height-8)]
+    else [(.width/2),8] end | @tsv' <<<"$state")
+  cursor set "$rx" "$ry"; tap
   expect "(.fullscreen|not) and (.returnHandle|not) and ((.splits[0].before-$saved|abs)<=2)"
   slide_action 84 '((.splits[0].before-.splits[0].after|abs)<=2)'
   split_menu
