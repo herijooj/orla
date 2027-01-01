@@ -1,5 +1,26 @@
 namespace orlad
 
+extern service Bus {
+    fn connect() -> i32 = "orla_open"
+    fn disconnect() = "orla_close"
+    fn drain() -> i32 = "orla_drain"
+    fn flags() -> i32 = "orla_flags"
+    fn profile() -> i32 = "orla_profile"
+    fn sensor(light: i32) -> i32 = "orla_sensor"
+}
+
+priv fn append_bus(mut s: Snapshot, bits: i32) {
+    if bits < 0 { s.unavailable.push("provider"); return }
+    if (bits & 1) != 0 { s.flags.push("night") }
+    if (bits & 2) != 0 { s.flags.push("hex") }
+    if (bits & 4) != 0 { s.flags.push("rkvm") }
+    if (bits & 8) != 0 { s.flags.push("dnd") }
+    if (bits & 16) != 0 { s.flags.push("balanced") }
+    if (bits & 32) != 0 { s.flags.push("power-saver") }
+    if (bits & 64) != 0 { s.flags.push("performance") }
+    if s.flags.len() > 32 { s.unavailable.push("provider") }
+}
+
 // inotify on containing directories, not on the replaceable files themselves.
 // IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE.
 priv fn subscribe(mut poller: std.sys.Poller, config: Config) -> std.sys.LinuxWatchHandles needs { std.sys.Fs, std.sys.Poll } {
@@ -8,7 +29,11 @@ priv fn subscribe(mut poller: std.sys.Poller, config: Config) -> std.sys.LinuxWa
     let handles = try { std.sys.pal_watch_linux_open()? } catch { _ => return disabled }
     let runtime = if config.runtime.starts_with("/") { std.sys.pal_watch_linux_add_watch(handles.ifd, config.runtime, 968) } else { -1 }
     let light = if !config.backlight.is_empty() { std.sys.pal_watch_linux_add_watch(handles.ifd, config.backlight, 968) } else { -1 }
-    if (runtime < 0 && light < 0) || (try std.sys.Poll.register(mut poller, handles.ifd, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))) is .Err(_) {
+    let extra = config.profile_dir.starts_with("/") && std.sys.pal_watch_linux_add_watch(handles.ifd, config.profile_dir, 968) >= 0
+    for item in config.markers {
+        if std.sys.pal_watch_linux_add_watch(handles.ifd, item.dir, 968) >= 0 { extra = true }
+    }
+    if (!extra && runtime < 0 && light < 0) || (try std.sys.Poll.register(mut poller, handles.ifd, std.sys.Token { raw: 2 }, std.sys.Interest.of(.Readable))) is .Err(_) {
         std.sys.pal_watch_linux_close(handles.ifd, handles.ep)
         return disabled
     }
@@ -21,7 +46,7 @@ priv fn unsubscribe(handles: std.sys.LinuxWatchHandles) needs { std.sys.Fs } {
 
 // Linux inotify_event: wd, mask, cookie, padded name length, NUL-terminated name.
 // A nameless event (overflow or watch loss) invalidates both cached fields.
-priv fn changes(fd: i32, mut buf: [u8]) -> u32 needs { std.sys.Fs } {
+priv fn changes(config: Config, fd: i32, mut buf: [u8]) -> u32 needs { std.sys.Fs } {
     let n = std.sys.pal_watch_linux_read(fd, mut buf)
     if n <= 0 { return 0 }
     let size = n.to_u64()
@@ -34,6 +59,10 @@ priv fn changes(fd: i32, mut buf: [u8]) -> u32 needs { std.sys.Fs } {
         let end = pos
         while end < pos + len && buf[end] != 0 { end += 1 }
         let name = try { std.text.from_utf8_slice(buf[pos..end])? } catch { _ => "" }
+        for item in config.markers {
+            if name == item.file { dirty = dirty | 1 }
+        }
+        if !config.profile_dir.is_empty() && (name == config.state_file || name == config.config_file) { dirty = dirty | 4 }
         if name == "tablet-rotation-locked" || name == "tablet-auto-brightness" { dirty = dirty | 1 }
         if name == "brightness" || name == "max_brightness" { dirty = dirty | 2 }
         pos += len
@@ -43,12 +72,16 @@ priv fn changes(fd: i32, mut buf: [u8]) -> u32 needs { std.sys.Fs } {
 
 struct Stream {
     last: Snapshot,
+    extras: Vec<str>,
+    bus: i32 = -1,
+    bits: i32 = 0,
     visible: bool = false,
     due: u64 = 0,
     line: std.bytes.Bytes,
 }
 
 priv fn publish(mut stream: Stream, move next: Snapshot, force: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    append_bus(mut next, stream.bits)
     next.sequence = stream.last.sequence
     if !force && next == stream.last { return }
     next.sequence += 1
@@ -57,15 +90,27 @@ priv fn publish(mut stream: Stream, move next: Snapshot, force: bool) needs { st
     stream.last = move next
 }
 
-priv fn refresh(mut stream: Stream, config: Config, force: bool) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
-    let next = observe(config)
+priv fn refresh(mut stream: Stream, config: Config, force: bool) needs { Bus, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    if !stream.visible && config.provider.is_empty() {
+        let fd = Bus.connect()
+        stream.bits = if fd == -2 { -1 } else { Bus.flags() }
+        Bus.disconnect()
+    } else if stream.bus >= 0 && force { stream.bits = Bus.flags() }
+    let profile = if config.provider.is_empty() && !config.supplement.is_empty() { Bus.profile() } else { 0 }
+    let next = if profile != 0 {
+        stream.extras.clear()
+        if profile == 16 { stream.extras.push("balanced") }
+        if profile == 32 { stream.extras.push("power-saver") }
+        if profile == 64 { stream.extras.push("performance") }
+        combined(config, stream.extras, -1, true)
+    } else { observe(config, mut stream.extras) }
     publish(mut stream, move next, force)?
     stream.due = std.sys.Clock.now() + 8000000000
 }
 
 // Cap unfinished lines even if the peer never sends a newline. Preserve partial
 // commands across reads; a single read can contain multiple explicit requests.
-priv fn commands(mut stream: Stream, mut config: Config, data: [u8], mut poller: std.sys.Poller, mut handles: std.sys.LinuxWatchHandles) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
+priv fn commands(mut stream: Stream, mut config: Config, data: [u8], mut poller: std.sys.Poller, mut handles: std.sys.LinuxWatchHandles) needs { Bus, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
     for b in data {
         if b != 10 {
             if stream.line.len() < 65 { stream.line.push_byte(b) }
@@ -81,10 +126,20 @@ priv fn commands(mut stream: Stream, mut config: Config, data: [u8], mut poller:
                 unsubscribe(handles)
                 handles = std.sys.LinuxWatchHandles { ifd: -1, ep: -1 }
             }
+            if stream.bus >= 0 {
+                std.sys.Poll.deregister(mut poller, stream.bus)?
+                Bus.disconnect()
+                stream.bus = -1
+            }
             stream.visible = false
         } else if line == "visible" || line == "refresh" {
             if config.provider.is_empty() && config.backlight.is_empty() { config.backlight = find_light() }
             if line == "visible" && !stream.visible {
+                if config.provider.is_empty() {
+                    stream.bus = Bus.connect()
+                    if stream.bus >= 0 { std.sys.Poll.register(mut poller, stream.bus, std.sys.Token { raw: 3 }, std.sys.Interest.of(.Readable))? }
+                    stream.bits = if stream.bus == -2 { -1 } else { 0 }
+                }
                 handles = subscribe(mut poller, config)
                 stream.visible = true
             }
@@ -93,7 +148,7 @@ priv fn commands(mut stream: Stream, mut config: Config, data: [u8], mut poller:
     }
 }
 
-priv fn watch(mut stream: Stream, mut config: Config) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
+priv fn watch(mut stream: Stream, mut config: Config) needs { Bus, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Poll } fails { std.sys.IoError } {
     let poller = std.sys.Poll.open()?
     defer std.sys.Poll.close(mut poller)?
     let handles = std.sys.LinuxWatchHandles { ifd: -1, ep: -1 }
@@ -104,6 +159,16 @@ priv fn watch(mut stream: Stream, mut config: Config) needs { std.sys.Env, std.s
     // epoll rejects ordinary files and /dev/null. Those can be read to EOF directly.
     let direct = (try std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))) is .Err(_)
     loop {
+        let changed = Bus.drain()
+        if changed < 0 { return }
+        if changed == 2 && stream.visible {
+            stream.bits = Bus.flags()
+            refresh(mut stream, config, false)?
+        } else if changed > 0 && stream.visible && !stream.last.unavailable.contains("provider") {
+            stream.bits = Bus.flags()
+            let next = combined(config, stream.extras, stream.last.brightness, false)
+            publish(mut stream, move next, false)?
+        }
         let now = std.sys.Clock.now()
         let timeout: Option<u64> = if !stream.visible { .None } else if now >= stream.due { .Some(0) } else { .Some(stream.due - now) }
         let stdin_ready = direct
@@ -112,7 +177,7 @@ priv fn watch(mut stream: Stream, mut config: Config) needs { std.sys.Env, std.s
             let _ = std.sys.Poll.wait(mut poller, mut ready, timeout)?
             for e in ready {
                 if e.token.raw == 1 { stdin_ready = true }
-                if e.token.raw == 2 && handles.ifd >= 0 { dirty = changes(handles.ifd, mut events) }
+                if e.token.raw == 2 && handles.ifd >= 0 { dirty = changes(config, handles.ifd, mut events) }
             }
         }
         if stdin_ready {
@@ -120,29 +185,41 @@ priv fn watch(mut stream: Stream, mut config: Config) needs { std.sys.Env, std.s
             if std.sys.Stdio.read_in_max(mut input, 4096)? == 0 { return }
             commands(mut stream, mut config, input.view_of(), mut poller, mut handles)?
         }
-        if stream.visible && std.sys.Clock.now() >= stream.due {
+        if stream.visible && ((dirty & 4) != 0 || std.sys.Clock.now() >= stream.due) {
             if config.provider.is_empty() && config.backlight.is_empty() { config.backlight = find_light() }
             refresh(mut stream, config, false)?
-        } else if stream.visible && dirty != 0 {
-            let next = native(config, stream.last.brightness, (dirty & 2) != 0)
+        } else if stream.visible && dirty != 0 && !stream.last.unavailable.contains("provider") {
+            let next = combined(config, stream.extras, stream.last.brightness, (dirty & 2) != 0)
             publish(mut stream, move next, false)?
         }
     }
 }
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, Bus } {
+        defer Bus.disconnect()
         let args = std.os.args()
+        if args.len() == 2 && args[0] == "sensor" && (args[1] == "rotation" || args[1] == "light") {
+            let _ = Bus.sensor(if args[1] == "light" { 1 } else { 0 })
+            std.sys.Stdio.eprintln("orlad: sensor unavailable or disconnected")
+            fail std.Malformed { at: 0 }
+        }
         if (args.len() != 1 && args.len() != 3) || (args[0] != "status" && args[0] != "watch") || (args.len() == 3 && (args[1] != "--provider" || !args[2].starts_with("/"))) {
-            std.sys.Stdio.eprintln("usage: orlad status|watch [--provider /absolute/path]")
+            std.sys.Stdio.eprintln("usage: orlad status|watch [--provider /absolute/path] or orlad sensor rotation|light")
             fail std.Malformed { at: 0 }
         }
         let config = Config {
+            profile_dir: std.sys.Env.var("ORLAD_PROFILE_DIR").unwrap_or(""),
+            state_file: std.sys.Env.var("ORLAD_STATE_FILE").unwrap_or(""),
+            config_file: std.sys.Env.var("ORLAD_CONFIG_FILE").unwrap_or(""),
+            supplement: std.sys.Env.var("ORLAD_SUPPLEMENT").unwrap_or(""),
+            markers: if args.len() == 3 { Vec.new<Marker>() } else { markers()? },
             runtime: std.sys.Env.var("XDG_RUNTIME_DIR").unwrap_or(""),
             backlight: "",
             provider: if args.len() == 3 { args[2].clone() } else { "" },
         }
-        let stream = Stream { last: blank(), line: std.bytes.Bytes.new() }
+        if config.provider.is_empty() && !config.supplement.is_empty() && !config.supplement.starts_with("/") { fail std.Malformed { at: 0 } }
+        let stream = Stream { extras: Vec.new<str>(), last: blank(), line: std.bytes.Bytes.new() }
         if args[0] == "watch" {
             watch(mut stream, mut config)?
         } else {

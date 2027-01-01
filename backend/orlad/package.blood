@@ -2,4 +2,8 @@ Package {
     name: "orlad"
     version: "0.1.0"
     entry: "orlad.main"
+    ffi: Ffi {
+        symbols: ["orla_*"]
+        linux: Link { c_sources: ["bus.c"], libs: ["systemd"] }
+    }
 }

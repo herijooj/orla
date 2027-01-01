@@ -82,6 +82,29 @@ with tempfile.TemporaryDirectory(dir='.') as tmp:
         snapshot(status('status'), 1, -1, [], ['brightness'])
     maximum.write_text('8\n')
     assert status('watch') == b''
+    state = root/'state'
+    state.mkdir()
+    rules = [dict(name='awake', dir=str(runtime), file='awake', mode='file'),
+             dict(name='input', dir=str(state), file='disabled', mode='absent'),
+             dict(name='reader', dir=str(state), file='driver', mode='directory')]
+    for invalid in ['{', json.dumps(rules * 2), json.dumps([rules[0] | {'file': '../bad'}])]:
+        status('status', ok=False, ORLAD_MARKERS=invalid)
+    env['ORLAD_MARKERS'] = json.dumps(rules)
+    with Watch() as w:
+        w.send(b'visible\n')
+        w.expect(13, ['input'])
+        (root/'new').touch()
+        (root/'new').replace(runtime/'awake')
+        w.expect(13, ['awake', 'input'])
+        (state/'disabled').touch()
+        w.expect(13, ['awake'])
+        (state/'driver').symlink_to(light, target_is_directory=True)
+        w.expect(13, ['awake', 'reader'])
+        (state/'disabled').unlink()
+        w.expect(13, ['awake', 'input', 'reader'])
+    state.rename(root/'gone')
+    snapshot(status('status'), 1, 13, ['awake'], ['input', 'reader'])
+    del env['ORLAD_MARKERS']
     with Watch() as w:
         w.quiet()
         w.send(b'refresh\n')
@@ -130,6 +153,18 @@ sys.stdout.buffer.write(data)
     reply.write_text('unknown\nrotation\n')
     snapshot(status('status', *args), 1, -1, ['rotation'], ['brightness'])
     reply.write_text('42%\nrotation\nperformance\nrotation\n')
+    calls.unlink()
+    env['ORLAD_SUPPLEMENT'] = str(provider)
+    with Watch() as w:
+        w.send(b'visible\n')
+        w.expect(75, ['performance', 'rotation'])
+        auto.touch()
+        w.expect(75, ['auto-brightness', 'performance', 'rotation'])
+        assert calls.read_text() == 'run\n'
+        w.send(b'hidden\n')
+    auto.unlink()
+    snapshot(status('status', ORLAD_SUPPLEMENT=str(root/'missing')), 1, *failure)
+    del env['ORLAD_SUPPLEMENT']
     calls.unlink()
     rich = (42, ['performance', 'rotation'])
     assert status('watch', *args) == b'' and not calls.exists()

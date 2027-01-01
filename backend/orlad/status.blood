@@ -13,10 +13,36 @@ fn blank() -> Snapshot {
     Snapshot { flags: Vec.new<str>(), unavailable: Vec.new<str>() }
 }
 
+@derive(std.Json)
+pub struct Marker {
+    name: str,
+    dir: str,
+    file: str,
+    mode: str,
+}
+
+fn markers() -> Vec<Marker> needs { std.sys.Env } fails { std.Malformed } {
+    let items = try { std.json.decode<Vec<Marker>>(std.sys.Env.var("ORLAD_MARKERS").unwrap_or("[]"))? } catch { _ => fail std.Malformed { at: 0 } }
+    if items.len() > 30 { fail std.Malformed { at: 0 } }
+    let seen = Vec.new<str>()
+    for item in items {
+        if !valid_flag(item.name) || item.name == "rotation" || item.name == "auto-brightness" || seen.contains(item.name)
+            || !item.dir.starts_with("/") || item.file.is_empty() || item.file.contains("/") || item.file == "." || item.file == ".."
+            || (item.mode != "file" && item.mode != "absent" && item.mode != "directory") { fail std.Malformed { at: 0 } }
+        seen.push(item.name.clone())
+    }
+    items
+}
+
 struct Config {
+    markers: Vec<Marker>,
     runtime: str,
     backlight: str,
     provider: str,
+    supplement: str,
+    profile_dir: str,
+    state_file: str,
+    config_file: str,
 }
 
 fn find_light() -> str needs { std.sys.Env, std.sys.Fs } {
@@ -71,6 +97,22 @@ fn native(config: Config, cached: i64, read_light: bool) -> Snapshot needs { std
     } else {
         s.unavailable.push("rotation")
         s.unavailable.push("auto-brightness")
+    }
+    for item in config.markers {
+        match (try std.sys.Fs.stat("${item.dir}/${item.file}")) {
+            .Ok(info) => {
+                // stat reports the link itself for sysfs driver links.
+                if item.mode == "directory" && (info.kind is .Dir || (try std.sys.Fs.list("${item.dir}/${item.file}")) is .Ok(_)) { s.flags.push(item.name.clone()) }
+                else if item.mode != "directory" && info.kind is .File {
+                    if item.mode == "file" { s.flags.push(item.name.clone()) }
+                } else { s.unavailable.push(item.name.clone()) }
+            },
+            .Err(e) => {
+                if !(e.kind is .NotFound) || !(try { std.sys.Fs.stat(item.dir)?.kind is .Dir } catch { _ => false }) {
+                    s.unavailable.push(item.name.clone())
+                } else if item.mode == "absent" { s.flags.push(item.name.clone()) }
+            },
+        }
     }
     s
 }
@@ -130,15 +172,33 @@ priv fn provider(path: str) -> Snapshot needs { std.sys.Process } fails { std.sy
     parse_provider(data.to_str()?)?
 }
 
-fn observe(config: Config) -> Snapshot needs { std.sys.Fs, std.sys.Process } {
-    if config.provider.is_empty() { return native(config, -1, true) }
-    try { provider(config.provider)? } catch {
+fn observe(config: Config, mut extras: Vec<str>) -> Snapshot needs { std.sys.Fs, std.sys.Process } {
+    if config.provider.is_empty() && config.supplement.is_empty() { return native(config, -1, true) }
+    let path = if config.provider.is_empty() { config.supplement.clone() } else { config.provider.clone() }
+    let result = try { provider(path)? } catch {
         _ => {
             let s = blank()
             s.unavailable.push("brightness")
             s.unavailable.push("flags")
             s.unavailable.push("provider")
-            s
+            return s
         },
     }
+    if !config.provider.is_empty() { return result }
+    extras.clear()
+    for name in result.flags { extras.push(name.clone()) }
+    combined(config, extras, -1, true)
+}
+
+fn combined(config: Config, extras: Vec<str>, level: i64, light: bool) -> Snapshot needs { std.sys.Fs } {
+    let s = native(config, level, light)
+    for name in extras {
+        if s.flags.contains(name) { continue }
+        if s.flags.len() + s.unavailable.len() >= 33 {
+            s.unavailable.push("provider")
+            break
+        }
+        s.flags.push(name.clone())
+    }
+    s
 }

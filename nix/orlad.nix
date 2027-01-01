@@ -24,9 +24,10 @@ in
     version = "0.1.0";
     src = lib.fileset.toSource {
       root = ../backend/orlad;
-      fileset = lib.fileset.fileFilter (f: f.hasExt "blood") ../backend/orlad;
+      fileset = lib.fileset.fileFilter (f: f.hasExt "blood" || f.name == "bus.c") ../backend/orlad;
     };
     nativeBuildInputs = [compiler pkgs.clang pkgs.lld];
+    buildInputs = [pkgs.systemdLibs];
     BLOOD_CPU = "generic";
     buildPhase = ''
       export HOME="$TMPDIR/home"
@@ -35,6 +36,7 @@ in
       blood build --offline -o orlad
     '';
     installPhase = ''
+      patchelf --add-rpath ${lib.makeLibraryPath [pkgs.systemdLibs]} orlad
       install -Dm755 orlad "$out/bin/orlad"
     '';
     meta = {
