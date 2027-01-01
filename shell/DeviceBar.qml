@@ -8,7 +8,7 @@ Row {
     readonly property var defaults: names.filter(name => name !== "night" || !panel.has("theme"))
     readonly property var controls: (panel.settings.bar?.center ?? defaults)
         .filter((name, i, list) => list.indexOf(name) === i && names.includes(name)
-            && (["brightness", "volume", "wifi", "bluetooth", "profile"].includes(name) || panel.has(name)))
+            && (["brightness", "volume", "wifi", "bluetooth", "profile"].includes(name) || (name === "dnd" && panel.alerts) || panel.has(name)))
     required property int unit
     required property bool compact
     readonly property int normalUnits: controls.length + Number(controls.includes("volume")) + Number(controls.includes("brightness"))
@@ -25,7 +25,7 @@ Row {
         profile: hw.profileName + "; tap to cycle power profile",
         bluetooth: "Bluetooth; hold to toggle", rotation: hw.flags.includes("rotation") ? "Unlock rotation" : "Lock rotation", caffeine: "Keep awake",
         theme: combinedTheme ? "Switch theme; hold to " + (hw.flags.includes("night") ? "disable" : "enable") + " night light" : "Switch theme",
-        dnd: "Do not disturb", night: "Night light"
+        dnd: panel.alerts ? "Do not disturb; hold for notifications" : "Do not disturb", night: "Night light"
     })
     Repeater {
         model: row.controls
@@ -56,9 +56,10 @@ Row {
                     size: key.nightBadge && panel.compact ? 16 : panel.ui.type.symbol
                     accessibleLabel: row.labels[action] ?? row.indicators[action]?.label ?? action
                     muted: (action === "wifi" && !row.hw.network) || (action === "bluetooth" && !row.hw.adapter?.enabled)
-                    selected: action === "bluetooth" ? row.hw.connected : action === "theme" ? panel.lightTheme : row.hw.flags.includes(action)
+                    selected: action === "dnd" && panel.alerts ? panel.alerts.dnd : action === "bluetooth" ? row.hw.connected : action === "theme" ? panel.lightTheme : row.hw.flags.includes(action)
                     onActivated: {
-                        if (action === "profile") row.hw.cycleProfile()
+                        if (action === "dnd" && panel.alerts) panel.alerts.toggleDnd()
+                        else if (action === "profile") row.hw.cycleProfile()
                         else if (action === "wifi" || action === "bluetooth") {
                             const bt = action === "bluetooth"
                             if (panel.menu === "ConnectionsPanel" && panel.bluetoothTab === bt) panel.menu = ""
@@ -66,7 +67,8 @@ Row {
                         } else row.hw.toggle(action)
                     }
                     onHeld: {
-                        if (action === "bluetooth" && row.hw.adapter) row.hw.adapter.enabled = !row.hw.adapter.enabled
+                        if (action === "dnd" && panel.alerts) panel.toggle("History")
+                        else if (action === "bluetooth" && row.hw.adapter) row.hw.adapter.enabled = !row.hw.adapter.enabled
                         else if (action === "wifi") panel.run("wifi")
                         else if (action === "theme" && row.combinedTheme) row.hw.toggle("night")
                     }

@@ -7,7 +7,8 @@ Item {
         spacing: 12
         bottomMargin: 16
         clip: true
-        model: [
+        Component.onCompleted: forceActiveFocus()
+        model: (panel.settings.shortcuts ?? []).concat([
             { gap: true, label: "Apps", hint: "Tap to open or close the drawer" },
             { label: "Dock icon", hint: "Tap to open or cycle windows; hold and release for a new window when supported" },
             { label: "Reorder dock", hint: "Drag with a mouse, or hold then drag by touch. Pinned apps remember their order" },
@@ -40,7 +41,7 @@ Item {
             { gap: true, label: "Reveal controls", hint: panel.revealMode === "pill" ? "Swipe up from the bottom pill" : panel.revealMode === "none" ? "Press Super" : "Touch the top-left corner" },
             { label: "Hide controls", hint: "Tap outside or wait; controls stay visible on empty desktops" },
             { label: "Log out", hint: "Clock → power → Log out" }
-        ].filter(item => (!item.virtual || panel.virtualInput) && (!item.dynamic || panel.settings.dynamicWorkspaces))
+        ]).filter(item => (!item.virtual || panel.virtualInput) && (!item.dynamic || panel.settings.dynamicWorkspaces))
         delegate: Row {
             required property var modelData
             width: ListView.view.width

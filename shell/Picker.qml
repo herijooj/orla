@@ -8,6 +8,13 @@ Item {
     property alias entries: list.model
     property alias entry: list.delegate
     property alias header: list.header
+    property alias currentIndex: list.currentIndex
+    property bool advancedKeyboardFocus: false
+    function selectIndex(index) {
+        if (index < 0 || index >= list.count) return
+        list.currentIndex = index
+        list.positionViewAtIndex(index, ListView.Visible)
+    }
     Text {
         id: status
         anchors { top: parent.top; left: parent.left; right: parent.right }
@@ -46,6 +53,7 @@ Item {
         id: advancedButton
         anchors { bottom: parent.bottom; left: parent.left; right: parent.right }
         label: "Advanced  ›"
+        keyboardFocus: picker.advancedKeyboardFocus
         onActivated: panel.run(picker.advanced)
     }
 }

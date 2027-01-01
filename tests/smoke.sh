@@ -21,7 +21,7 @@ if orla init 2>/dev/null; then echo 'init overwrote user files' >&2; exit 1; fi
 # Fill the toolbar enough to exercise compact portrait readouts without
 # reading the host backlight or running any real device commands.
 cat > "$XDG_CONFIG_HOME/orla/settings.json" <<'PROFILE'
-{"colors":{"dark":{"bg":"#101010"}},"commands":{
+{"notifications":true,"colors":{"dark":{"bg":"#101010"}},"commands":{
   "status":["echo","50%"],"rotation":["true"],"caffeine":["true"],"theme":["true"],
   "dnd":["true"]}}
 PROFILE
@@ -132,9 +132,12 @@ cat > probe.qml.inc <<'QML'
             const bar = panel.statusBar.smokeBar
             const devices = bar?.smokeDevices
             return JSON.stringify({ width: panel.width, height: panel.height, menu: panel.menu, top: panel.topHeight,
+                keyboardIndex: page.item?.keyboardIndex, pending: page.item?.pending,
+                alerts: panel.alerts?.live.length, history: panel.alerts?.history.length, popup: panel.alerts?.visible, alertHeight: panel.alerts?.height, alertWidth: panel.alerts?.width, alertRight: panel.screen.width, alertTop: panel.alerts?.margins.top,
                 edge: splits.edge, returnHandle: splits.returnHandle.visible, splits: splits.lines, handles: splits.handles, opened: splits.opened, moving: splits.moving,
                 favorites: panel.favorites, tasks: tray?.groups.map(group => group.key) ?? [], dropIndex: tray?.dropIndex ?? -1,
                 dockLoaded: !!tray, barLoaded: !!bar, mapped: panel.visible,
+                dockHeight: dock.height, dockBottom: dock.y + dock.height,
                 hits: panel.menu === 'Search' ? page.item?.matches.length : null,
                 searchQuery: panel.menu === 'Search' ? page.item?.query : null,
                 expand: expand ? point(expand, expand.width/2, expand.height/2) : null,
@@ -168,7 +171,7 @@ cat > "$work/dbus.conf" <<'DBUS'
   </policy>
 </busconfig>
 DBUS
-if ! timeout 160 dbus-run-session --config-file="$work/dbus.conf" -- bash -eu -o pipefail <<'TEST'
+if ! timeout 360 dbus-run-session --config-file="$work/dbus.conf" -- bash -eu -o pipefail <<'TEST'
 # Wi-Fi enables scanning on load; route all device D-Bus clients to the test bus.
 export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 sway -c "$HOME/sway.conf" > "$HOME/sway.log" 2>&1 & sw=$!
@@ -222,6 +225,23 @@ expect_page(){
 }
 overview(){ ipc overview; sleep .3; expect '.menu=="Overview" and (.cells|length)==6'; }
 expect '.bg=="#101010" and .tree>0 and (.ws|length)==5'
+notify-send -t 900 'Orla test' 'Body'
+expect '.alerts==1 and .popup and .alertHeight>40 and .history==1'
+expect '.alerts==0 and (.popup|not)'
+ipc toggleDnd; test "$(ipc dnd)" = true
+notify-send 'Silent'; expect '.history==2 and .alerts==0'
+notify-send -u critical -t 800 'Critical'; expect '.alerts==1'; expect '.alerts==0'
+ipc toggleDnd; test "$(ipc dnd)" = false
+ipc history; expect '.menu=="History"'; ipc dismiss
+notify-send -t 1000 -h string:x-canonical-private-synchronous:volume Volume '55%'
+notify-send -t 1000 -h string:x-canonical-private-synchronous:volume Volume '60%'
+expect '.alerts==1 and .history==3'; expect '.alerts==0 and (.popup|not)'
+notify-send -t 5000 -A default=Mount 'Removable storage' 'Choose an action' > "$HOME/action" & notice=$!
+expect '.alerts==1 and .alertWidth==352 and .alertHeight>90'
+cursor set "$(jq '.width-180' <<<"$state")" "$(jq '.alertTop+.alertHeight-30' <<<"$state")"; tap
+wait "$notice"; grep -qx default "$HOME/action"
+expect '.alerts==0'
+echo 'Notifications, actions, DND, critical alerts, history and OSD replacement passed'
 alacritty --title survivor -e sleep 180 > "$HOME/survivor.log" 2>&1 &
 expect '.ws[0].windows[0].title=="survivor"'
 for width in ${ORLA_TEST_WIDTHS-1536 1024}; do
@@ -479,6 +499,9 @@ done
 # The same physical pointer and keyboard must work alongside virtual input.
 sway 'output HEADLESS-1 transform normal' >/dev/null
 profile="$XDG_CONFIG_HOME/orla/settings.json"
+printf '😄 happy smile\n🌙 crescent moon\n' > "$HOME/emoji.txt"
+jq --arg file "$HOME/emoji.txt" '.emojiFile=$file | .commands.copyEmoji=["sh","-c","echo $1 > $HOME/copied","copy"] | .commands.caffeineDuration=["sh","-c","echo $1 > $HOME/duration","duration"]' "$profile" > "$profile.new"
+mv "$profile.new" "$profile"
 for count in 5 10; do
 kill "$shell"; wait "$shell" || true
 density=touch; height=48; tile=64; control=56; warm=true
@@ -487,6 +510,8 @@ jq --argjson n "$count" --arg density "$density" '.revealMode=(if $n==5 then "pi
 mv "$profile.new" "$profile"
 orla >> "$HOME/orla.log" 2>&1 & shell=$!
 expect "(.mapped|not) and .top==0 and .drawer==null and .dockLoaded==$warm and .barLoaded==$warm and (.ws|length)==$count and .tile==$tile and .control==$control and .ws[0].windows[0].title==\"survivor\""
+expect '.alertTop==0 and .dockHeight>0'
+idleDock=$(jq '.dockHeight' <<<"$state")
 cursor set 24 8; tap; sleep .15; expect '(.mapped|not) and (.peeking|not)'
 if [[ $density == touch ]]; then
   expect '.pill'
@@ -500,9 +525,22 @@ if [[ $density == touch ]]; then
   printf 'drag\n' >&"${PAD[1]}"
 else
   expect '(.pill|not)'
+  notify-send -i "$HOME/icon.svg" -t 1500 'Saved' 'Saved'
+  expect '.alerts==1 and .alertWidth==304 and .alertHeight==40'
+  for title in Two Three Four; do notify-send -t 900 "$title"; done
+  expect '.alerts==4 and .alertHeight==128 and .history==4'
+  expect '.alerts==0'
+  notify-send -t 5000 -A default=Open 'Report' 'Report: Ready' > "$HOME/compact-action" & notice=$!
+  expect '.alerts==1 and .alertHeight>40 and .alertHeight<80'
+  # The main overlay can be unmapped; use the notification output.
+  sleep .15
+  cursor set "$(jq '.alertRight-150' <<<"$state")" "$(jq '.alertTop+20' <<<"$state")"; tap
+  wait "$notice"; grep -qx default "$HOME/compact-action"
+  expect '.alerts==0'
   ipc toggleChrome
 fi
 expect '.mapped and .peeking and .dockLoaded and .barLoaded and (.pill|not)'
+expect ".alertTop==.top and .top>0 and .dockHeight==$idleDock and .dockBottom==.height"
 if [[ $density == compact ]]; then expect '.mini==[20,16]'; else expect '.mini==[35,28]'; fi
 cursor set "$((tile*3/2))" "$(jq '.drawer[1]' <<<"$state")"; tap; expect '.menu=="Search" and .loaded'
 sleep 2
@@ -512,8 +550,9 @@ expect '.top>0 and .drawer!=null'
 cursor set 700 500; tap; expect '.top==0 and .drawer==null'
 for page in Overview Apps Settings Levels ConnectionsPanel Audio Tools Power; do
   ipc open "$page"
-  expect ".menu==\"$page\" and .loaded and .top==$height and .drawer!=null and ((.devicesX-(.width/2)|abs)<=1)"
-  wtype -s 100 -k Escape -s 100
+  expect ".menu==\"$page\" and .loaded and .captures and .top==$height and .drawer!=null and ((.devicesX-(.width/2)|abs)<=1)"
+  # Let Sway attach wtype's virtual keyboard before sending the single Escape.
+  wtype -s 350 -k Escape -s 100
   expect '.menu=="" and .top==0 and .drawer==null'
 done
 for name in Alpha Beta Gamma; do ipc pinTest "orla-$name"; done
@@ -557,6 +596,23 @@ wtype -s 100 'orla ' -s 150 -k Down -s 100 -k Return -s 150
 expect '.menu==""'
 grep -qx orla-Beta "$HOME/launched"
 ipc search; expect '.menu=="Search"'; wtype -s 100 -k Escape -s 100; expect '.menu==""'
+ipc emoji; expect '.menu=="Emoji"'; wtype -s 100 moon -s 100 -k Return
+expect '.menu==""'; grep -qx '🌙' "$HOME/copied"
+ipc caffeine; expect '.menu=="Caffeine"'; wtype -s 100 -k Down -k Return
+expect '.menu==""'; grep -qx '5 min' "$HOME/duration"
+ipc power; expect '.menu=="Power" and .keyboardIndex==0'
+wtype -s 150 -k Down; expect '.keyboardIndex==2'
+wtype -s 100 -k Right; expect '.keyboardIndex==3'
+wtype -s 100 -k Return -s 100; expect '.pending=="logout" and .keyboardIndex==0'
+wtype -s 100 -k Return -s 100; expect '.pending=="" and .keyboardIndex==3'
+ipc audio; expect '.menu=="Audio" and .keyboardIndex==0'
+wtype -s 150 -k Down; expect '.keyboardIndex==1'
+ipc dismiss; expect '.menu==""'
+for pair in power:Power audio:Audio utilities:SystemPanel guide:Guide; do
+  ipc "${pair%:*}"; expect ".menu==\"${pair#*:}\""
+  ipc "${pair%:*}"; expect '.menu==""'
+  ipc "${pair%:*}"; wtype -s 100 -k Escape -s 100; expect '.menu==""'
+done
 ipc overview; expect ".menu==\"Overview\" and (.cells|length)==$((count+1)) and .cells[$count].y<1024"
 for name in Alpha Beta Gamma; do ipc pinTest "orla-$name"; done
 expect '.favorites==[]'

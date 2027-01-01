@@ -40,6 +40,13 @@ PanelWindow {
     }
     FontLoader { source: panel.settings.fontFile ? "file://" + panel.settings.fontFile : "" }
     function has(action) { return !!settings.commands[action]?.length }
+    // Public installs opt in: never contend with an existing notification daemon.
+    LazyLoader {
+        id: notificationLoader
+        active: panel.settings.notifications === true
+        Alerts {}
+    }
+    readonly property var alerts: notificationLoader.item
     readonly property bool lightTheme: theme.text().trim() === "light"
     readonly property var paletteData: settings.colors[lightTheme ? "light" : "dark"]
     // One dimensional language for both inputs. "compact" keeps a keyboard
@@ -101,6 +108,7 @@ PanelWindow {
     readonly property bool fitContent: machineCorner || actionGrid || menu === "Audio"
     readonly property var routes: ({
         Settings: ["System", ""], Power: ["Session", "Settings"],
+        Emoji: ["Copy emoji", ""], Caffeine: ["Keep awake", ""], History: ["Notifications", ""],
         Audio: ["Audio output", "Levels"], ConnectionsPanel: ["Connections", ""],
         SystemPanel: ["Utilities", "Settings"], Tools: ["Tools", "SystemPanel"], Guide: ["Controls", "SystemPanel"]
     })
@@ -115,7 +123,8 @@ PanelWindow {
     readonly property int topHeight: barVisible ? statusBar.toolbarHeight : 0
     readonly property int keyboardHeight: screen.width >= screen.height ? Math.round(screen.height * 0.30) : Math.round(screen.width * 0.272)
     readonly property int bottomInset: (virtualInput && textEntry) || oskVisible ? keyboardHeight : chromeVisible ? ui.dockHeight : 0
-    readonly property int menuWidth: Math.min(width, leftPanel ? width : machineCorner ? (compact ? 304 : 352) : actionGrid ? (compact ? 352 : 400) : controlPage ? ui.frame : inputPanel ? (compact ? 640 : 760) : (compact ? 540 : 620))
+    readonly property int cornerWidth: compact ? 304 : 352
+    readonly property int menuWidth: Math.min(width, leftPanel ? width : (machineCorner || menu === "History") ? cornerWidth : actionGrid ? (compact ? 352 : 400) : controlPage ? ui.frame : inputPanel ? (compact ? 640 : 760) : (compact ? 540 : 620))
     readonly property int panelHeight: Math.max(0, Math.min(screen.height - topHeight - bottomInset,
         leftPanel ? screen.height : controlPage ? ui.frame : inputPanel ? (compact ? 260 : 286) : (compact ? 300 : 352)))
     // Keep the file alive when the drawer's Loader unloads.
@@ -233,7 +242,11 @@ PanelWindow {
         mask: Region { item: panel.barVisible ? strip : corner }
         ChromeLoader {
             id: strip
-            anchors.fill: parent
+            // The layer spans the output. An unmapped layer can report a
+            // provisional width and make Bar briefly request a second row,
+            // changing the workspace overlay's margin during reveal.
+            width: panel.screen.width
+            height: parent.height
             shown: panel.barVisible
             keepWarm: panel.virtualInput
             source: "Bar.qml"
@@ -252,7 +265,7 @@ PanelWindow {
     // a corner reveal with no menu. Input panels reserve their own space.
     anchors { left: true; right: true; bottom: true; top: panel.fitWorkspace }
     margins.top: fitWorkspace ? statusBar.toolbarHeight : 0
-    readonly property bool textEntry: (menu === "Search" && virtualInput) || (menu === "ConnectionsPanel" && !!page.item?.enteringPassword)
+    readonly property bool textEntry: (["Search", "Emoji", "Caffeine"].includes(menu) && virtualInput) || (menu === "ConnectionsPanel" && !!page.item?.enteringPassword)
         || (menu === "Apps" && !!page.item?.typing)
     // gdbus subscribes to ordinary signals, not privileged bus monitoring.
     // Treat owner and property notifications as invalidations: read the
@@ -313,7 +326,10 @@ PanelWindow {
     Shortcut {
         sequence: "Escape"
         enabled: panel.menuFocus
-        onActivated: panel.dismiss()
+        onActivated: {
+            if (page.item?.handleEscape) page.item.handleEscape()
+            else panel.dismiss()
+        }
     }
     // Stevia's OSK sits on the Top layer; while typing — or whenever
     // the OSK is up, e.g. the dock bar alone is shown over an app's
@@ -329,7 +345,7 @@ PanelWindow {
     exclusiveZone: !isFullscreen && inputPanel ? panelHeight + bottomInset : 0
     color: menu === "Apps" ? paletteData.bg : "transparent"
     mask: Region {
-        item: dock
+        x: dock.x; y: dock.y; width: dock.width; height: dock.visible ? dock.height : 0
         Region { item: backdrop; intersection: Intersection.Combine }
         Region { item: popup; intersection: Intersection.Combine }
     }
@@ -367,6 +383,19 @@ PanelWindow {
         function search(): void { panel.toggle("Search") }
         function apps(): void { panel.toggle("Apps") }
         function settings(): void { panel.toggle("Settings") }
+        function power(): void { panel.toggle("Power") }
+        function toggleDnd(): void { panel.alerts?.toggleDnd() }
+        function dnd(): bool { return panel.alerts?.dnd ?? false }
+        function history(): void { if (panel.alerts) panel.toggle("History") }
+        function audio(): void { panel.toggle("Audio") }
+        function utilities(): void { panel.toggle("SystemPanel") }
+        function guide(): void { panel.toggle("Guide") }
+        function emoji(): void {
+            if (panel.settings.emojiFile && panel.has("copyEmoji")) panel.toggle("Emoji")
+        }
+        function caffeine(): void {
+            if (panel.has("caffeineDuration")) panel.toggle("Caffeine")
+        }
         function overview(): void { panel.toggle("Overview") }
         function dismiss(): void { panel.dismiss() }
     }
@@ -406,7 +435,7 @@ PanelWindow {
             id: page
             anchors { top: heading.bottom; bottom: footer.top; left: parent.left; right: parent.right; leftMargin: 1; rightMargin: 1 }
             clip: true
-            source: panel.menu ? panel.menu + ".qml" : ""
+            source: ["Emoji", "Caffeine"].includes(panel.menu) ? "Choices.qml" : panel.menu ? panel.menu + ".qml" : ""
         }
         Loader {
             id: footer
@@ -419,7 +448,9 @@ PanelWindow {
     ChromeLoader {
         id: dock
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: panel.chromeVisible ? ui.dockHeight : 0
+        // Keep the warm dock laid out even while hidden. Only its input
+        // region and visibility should change when the pill reveals it.
+        height: ui.dockHeight
         shown: panel.chromeVisible
         keepWarm: panel.virtualInput
         source: "Dock.qml"

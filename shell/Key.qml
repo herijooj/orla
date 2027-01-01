@@ -5,6 +5,7 @@ Rectangle {
     required property string label
     property string accessibleLabel: label
     property bool selected: false
+    property bool keyboardFocus: false
     property bool muted: false
     property bool holdOnly: false
     property bool clickOnly: false
@@ -18,7 +19,7 @@ Rectangle {
     Accessible.onPressAction: if (key.enabled) key.activated()
     implicitHeight: panel.ui.control
     implicitWidth: 80
-    readonly property bool inverted: selected !== touch.pressed
+    readonly property bool inverted: (selected || keyboardFocus) !== touch.pressed
     color: inverted ? panel.paletteData.focused : "transparent"
     Text {
         anchors { left: parent.left; right: parent.right; margins: key.leftAligned ? panel.ui.gap : 3; verticalCenter: parent.verticalCenter }

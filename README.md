@@ -97,6 +97,14 @@ On any device, drag a dock icon sideways with the mouse without waiting. Right-c
 
 Bind a Super tap to `orla ipc call tablet toggleChrome` to toggle both bars without opening a menu. Start typing while they are revealed to open the dedicated Search panel with the typed text already entered. The separate `search` call opens that panel directly, with ↑/↓ selection and Enter to launch. Search includes pinned and running applications. The `overview` and `apps` calls open the window overview and app drawer.
 
+Use `orla ipc call tablet power` for session actions, `audio` for audio outputs, `settings` for the system dashboard, `utilities` for system tools, and `guide` for the controls guide. Repeat a call to close its panel, or press Escape.
+
+The guide accepts a `shortcuts` array of `{ "label": "…", "hint": "…" }` objects. The optional `emoji` picker reads `emojiFile` (one emoji and space-separated keywords per line) and passes the chosen emoji as one argument to `commands.copyEmoji`. The `caffeine` picker passes `disable`, `5 min`, `10 min`, `30 min` or `infinite` as a single argument to `commands.caffeineDuration`. Both pickers require the corresponding host configuration. The bar's `commands.caffeine` remains a direct toggle.
+
+### Notifications
+
+Set `"notifications": true` to let Orla serve `org.freedesktop.Notifications` instead of a separate notification daemon. Stop the other daemon before enabling this. Up to three previews sit below the top-right corner of the bar. In compact mode, right-click to dismiss or click to invoke the app’s default action, if available. Touch mode keeps explicit dismissal and action buttons. Open history for the full plain text of longer messages. Repeated titles are omitted from the body. Volume and brightness messages with the `x-canonical-private-synchronous` hint show a level bar. Tap the DND control to silence normal messages, or hold it for history. The IPC calls are `toggleDnd`, `dnd` (query), and `history`. Critical notifications and level feedback bypass DND. The last 30 non-transient, untagged messages stay in memory until cleared or the shell exits. `commands.notificationLed` optionally signals a hardware indicator.
+
 ### Optional keyboard shortcuts
 
 The shell doesn't change your bindings. With `orla` on your path, you can add these to your Sway configuration. Replace conflicting bindings first.
