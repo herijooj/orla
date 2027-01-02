@@ -1,0 +1,589 @@
+diff -ruN a/src/pos-input-surface.c b/src/pos-input-surface.c
+--- a/src/pos-input-surface.c	2027-01-02 11:23:31.887443018 -0300
++++ b/src/pos-input-surface.c	2027-01-02 11:31:02.159603460 -0300
+@@ -34,6 +34,7 @@
+ 
+ #include <gmobile.h>
+ 
++#include <gio/gio.h>
+ #include <handy.h>
+ #include <libfeedback.h>
+ 
+@@ -51,6 +52,11 @@
+ #define BS_KEY_REPEAT_INTERVAL_CHAR 50
+ #define BS_KEY_REPEAT_INTERVAL_WORD 150
+ 
++/* zwp_text_input_v3.content_hint values. PosInputMethodHint is an enum,
++ * but pos_input_method_get_hint() returns the raw Wayland bitmask. */
++#define WAYLAND_HINT_HIDDEN_TEXT   (1u << 6)
++#define WAYLAND_HINT_SENSITIVE_DATA (1u << 7)
++
+ /**
+  * POS_INPUT_SURFACE_IS_LANG_LAYOUT:
+  * @layout: The layout to check
+@@ -176,6 +182,17 @@
+   gboolean                    layout_overriden;
+   /* Keymap handling */
+   guint                       keymap_delayed_id;
++
++  /* Private handwriting panel pipes */
++  GSubprocess                *ink_panel;
++  GOutputStream              *ink_stdin;
++  GDataInputStream           *ink_stdout;
++  GCancellable               *ink_cancel;
++  guint64                     ink_generation;
++  gboolean                    ink_pending_active;
++  char                       *ink_draft;
++  gunichar                    ink_last;
++  gboolean                    ink_auto_allowed;
+ };
+ 
+ 
+@@ -547,6 +564,470 @@
+ }
+ 
+ 
++static gboolean
++pos_input_surface_handwriting_state_allowed (gboolean               active,
++                                             PosInputMethodPurpose  purpose,
++                                             PosInputMethodHint     hint)
++{
++  if (!active)
++    return FALSE;
++
++  if (purpose == POS_INPUT_METHOD_PURPOSE_PASSWORD ||
++      purpose == POS_INPUT_METHOD_PURPOSE_PIN)
++    return FALSE;
++
++  return ((guint)hint & (WAYLAND_HINT_HIDDEN_TEXT |
++                         WAYLAND_HINT_SENSITIVE_DATA)) == 0;
++}
++
++
++static gboolean
++pos_input_surface_handwriting_allowed (PosInputSurface *self)
++{
++  return pos_input_surface_handwriting_state_allowed (
++    pos_input_method_get_active (self->input_method),
++    pos_input_method_get_purpose (self->input_method),
++    pos_input_method_get_hint (self->input_method));
++}
++
++
++static void
++pos_input_surface_handwriting_update_action (PosInputSurface *self, gboolean allowed)
++{
++  GAction *action;
++
++  if (!self->action_map)
++    return;
++
++  action = g_action_map_lookup_action (G_ACTION_MAP (self->action_map), "handwriting");
++  if (action)
++    g_simple_action_set_enabled (G_SIMPLE_ACTION (action), allowed);
++}
++
++
++static gboolean
++ink_prose (PosInputMethodPurpose purpose)
++{
++  return purpose == POS_INPUT_METHOD_PURPOSE_NORMAL ||
++         purpose == POS_INPUT_METHOD_PURPOSE_ALPHA ||
++         purpose == POS_INPUT_METHOD_PURPOSE_NAME;
++}
++
++
++static void
++ink_clear_draft (PosInputSurface *self, gboolean commit)
++{
++  if (!self->ink_draft)
++    return;
++  g_clear_pointer (&self->ink_draft, g_free);
++  if (self->ink_pending_active && pos_input_surface_handwriting_allowed (self))
++    pos_input_method_send_preedit (self->input_method, "", 0, 0, commit);
++}
++
++
++/* A separator belongs to the next word, never to the previous commit. */
++static gboolean
++ink_needs_space (PosInputSurface *self, const char *text)
++{
++  guint anchor, cursor;
++  const char *around = pos_input_method_get_surrounding_text (self->input_method, &anchor, &cursor);
++  gunichar prev = self->ink_last;
++  gunichar next = g_utf8_get_char (text);
++
++  if (!prev || anchor != cursor)
++    return FALSE;
++  if (around) {
++    if (!cursor || cursor > strlen (around) || !g_utf8_validate (around, cursor, NULL))
++      return FALSE;
++    prev = g_utf8_get_char (g_utf8_prev_char (around + cursor));
++  }
++  if (g_unichar_isspace (prev) || g_unichar_isspace (next) ||
++      g_utf8_strchr ("([{«“‘/-'’", -1, prev) ||
++      g_utf8_strchr (".,;:!?…)]}»”’%/-'", -1, next))
++    return FALSE;
++  return TRUE;
++}
++
++
++static void
++pos_input_surface_stop_handwriting (PosInputSurface *self)
++{
++  ink_clear_draft (self, TRUE);
++  self->ink_last = 0;
++  /* Invalidate queued reads before tearing down their streams. */
++  self->ink_generation++;
++
++  if (self->ink_cancel)
++    g_cancellable_cancel (self->ink_cancel);
++  g_clear_object (&self->ink_cancel);
++  g_clear_object (&self->ink_stdout);
++
++  /* The panel exits when its stdin reaches EOF. */
++  if (self->ink_stdin)
++    g_output_stream_close (self->ink_stdin, NULL, NULL);
++  g_clear_object (&self->ink_stdin);
++
++  g_clear_object (&self->ink_panel);
++}
++
++
++typedef struct {
++  PosInputSurface *self;
++  GSubprocess     *panel;
++  guint64          generation;
++} PosHandwritingRead;
++
++
++static void
++pos_handwriting_read_free (PosHandwritingRead *read)
++{
++  g_clear_object (&read->panel);
++  g_clear_object (&read->self);
++  g_free (read);
++}
++
++G_DEFINE_AUTOPTR_CLEANUP_FUNC (PosHandwritingRead, pos_handwriting_read_free)
++
++
++static void pos_input_surface_read_handwriting (PosInputSurface *self,
++                                                GSubprocess     *panel,
++                                                guint64          generation);
++
++
++/* Walk UTF-8 backwards: delete trailing horizontal space and one word,
++ * but leave its leading separator and never cross a paragraph boundary. */
++static const char *
++ink_word_start (const char *text, const char *end)
++{
++  const char *p = end;
++  gboolean in_word = FALSE;
++
++  while (p > text) {
++    const char *prev = g_utf8_prev_char (p);
++    gunichar ch = g_utf8_get_char (prev);
++
++    if (ch == '\n' || ch == '\r' || ch == 0x2028 || ch == 0x2029)
++      break;
++    if (g_unichar_isspace (ch)) {
++      if (in_word)
++        break;
++    } else {
++      in_word = TRUE;
++    }
++    p = prev;
++  }
++  return p;
++}
++
++
++static void
++ink_delete_word (PosInputSurface *self)
++{
++  guint anchor, cursor;
++  const char *around, *start;
++
++  if (self->ink_draft) {
++    /* A pending word belongs to the preedit, not the document. Only
++     * commit the other words of this segment, if there were any. */
++    const char *draft = self->ink_draft;
++    const char *end = ink_word_start (draft, draft + strlen (draft));
++    g_autofree char *keep = NULL;
++
++    while (end > draft && g_unichar_isspace (g_utf8_get_char (g_utf8_prev_char (end))))
++      end = g_utf8_prev_char (end);
++    keep = g_strndup (draft, end - draft);
++    ink_clear_draft (self, !*keep);
++    if (*keep) {
++      self->ink_last = g_utf8_get_char (g_utf8_prev_char (keep + strlen (keep)));
++      pos_input_method_send_string (self->input_method, keep, TRUE);
++    }
++    return;
++  }
++
++  around = pos_input_method_get_surrounding_text (self->input_method, &anchor, &cursor);
++  if (!around || cursor != anchor || !cursor || cursor > strlen (around) ||
++      !g_utf8_validate (around, cursor, NULL))
++    return;
++  start = ink_word_start (around, around + cursor);
++  if (start < around + cursor) {
++    self->ink_last = 0;
++    pos_input_method_delete_surrounding_text (self->input_method, around + cursor - start, 0, TRUE);
++  }
++}
++
++
++static void
++pos_input_surface_handwriting_command (PosInputSurface *self,
++                                       const char      *line,
++                                       gsize            length)
++{
++  g_autofree char *decoded = NULL;
++  g_autofree char *text = NULL;
++  const char *symbol = NULL;
++  gsize text_length = 0;
++  gboolean preview = g_str_has_prefix (line, "draft: ");
++
++  for (gsize i = 0; i < length; i++) {
++    if (line[i] == '\0' || (guchar)line[i] > 0x7f)
++      return;
++  }
++
++  if (!pos_input_surface_handwriting_allowed (self))
++    return;
++  if (g_str_equal (line, "word")) {
++    ink_delete_word (self);
++    return;
++  }
++  if (g_str_equal (line, "cancel")) {
++    ink_clear_draft (self, TRUE);
++    return;
++  }
++  if (g_str_equal (line, "finish")) {
++    if (!self->ink_draft || !self->ink_auto_allowed ||
++        !ink_prose (pos_input_method_get_purpose (self->input_method)))
++      return;
++    /* Clear preedit and replace it in a single Wayland transaction. */
++    text = g_strdup (self->ink_draft);
++    self->ink_last = g_utf8_get_char (g_utf8_prev_char (text + strlen (text)));
++    ink_clear_draft (self, FALSE);
++    pos_input_method_send_string (self->input_method, text, TRUE);
++    return;
++  }
++  if (length > 7 && (preview || g_str_has_prefix (line, "insert "))) {
++    g_autofree char *encoded = g_strndup (line + 7, length - 7);
++
++    decoded = (char *)g_base64_decode (encoded, &text_length);
++    if (text_length == 0 || text_length > 3000 ||
++        memchr (decoded, '\0', text_length) != NULL ||
++        !g_utf8_validate (decoded, text_length, NULL))
++      return;
++    text = g_strndup (decoded, text_length);
++  } else if (length == 5 && memcmp (line, "space", 5) == 0) {
++    symbol = " ";
++  } else if (length == 9 && memcmp (line, "backspace", 9) == 0) {
++    symbol = "KEY_BACKSPACE";
++  } else if (length == 5 && memcmp (line, "enter", 5) == 0) {
++    symbol = "KEY_ENTER";
++  } else {
++    return;
++  }
++
++  if (preview) {
++    guint end;
++
++    if (!self->ink_auto_allowed || !ink_prose (pos_input_method_get_purpose (self->input_method)) ||
++        strpbrk (text, "\r\n\t"))
++      return;
++    g_free (self->ink_draft);
++    self->ink_draft = ink_needs_space (self, text) ? g_strconcat (" ", text, NULL) : g_strdup (text);
++    end = strlen (self->ink_draft);
++    pos_input_method_send_preedit (self->input_method, self->ink_draft, end, end, TRUE);
++    return;
++  }
++
++  ink_clear_draft (self, TRUE);
++  self->ink_last = 0;
++  if (text) {
++    pos_input_method_send_string (self->input_method, text, TRUE);
++  } else {
++    pos_input_surface_submit_symbol (self, symbol);
++    if (g_str_equal (symbol, "KEY_BACKSPACE"))
++      pos_input_surface_set_backspace_pressed (self, NULL);
++  }
++}
++
++
++static void
++on_handwriting_read_line (GObject      *source,
++                          GAsyncResult *result,
++                          gpointer      user_data)
++{
++  g_autoptr (PosHandwritingRead) read = user_data;
++  PosInputSurface *self = read->self;
++  g_autoptr (GError) error = NULL;
++  g_autofree char *line = NULL;
++  gsize length = 0;
++
++  line = g_data_input_stream_read_line_finish (G_DATA_INPUT_STREAM (source),
++                                               result, &length, &error);
++
++  if (read->generation != self->ink_generation ||
++      read->panel != self->ink_panel)
++    return;
++
++  if (error) {
++    if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++      g_warning ("Handwriting panel read failed: %s", error->message);
++    pos_input_surface_stop_handwriting (self);
++    pos_input_surface_handwriting_update_action (
++      self, pos_input_surface_handwriting_allowed (self));
++    return;
++  }
++
++  if (!line) {
++    pos_input_surface_stop_handwriting (self);
++    pos_input_surface_handwriting_update_action (
++      self, pos_input_surface_handwriting_allowed (self));
++    return;
++  }
++
++  pos_input_surface_handwriting_command (self, line, length);
++
++  if (read->generation == self->ink_generation &&
++      read->panel == self->ink_panel &&
++      pos_input_surface_handwriting_allowed (self)) {
++    pos_input_surface_read_handwriting (self, read->panel, read->generation);
++  } else if (read->panel == self->ink_panel) {
++    pos_input_surface_stop_handwriting (self);
++    pos_input_surface_handwriting_update_action (self, FALSE);
++  }
++}
++
++
++static void
++pos_input_surface_read_handwriting (PosInputSurface *self,
++                                    GSubprocess     *panel,
++                                    guint64          generation)
++{
++  PosHandwritingRead *read;
++
++  if (panel != self->ink_panel || generation != self->ink_generation ||
++      !pos_input_surface_handwriting_allowed (self))
++    return;
++
++  read = g_new0 (PosHandwritingRead, 1);
++  read->self = g_object_ref (self);
++  read->panel = g_object_ref (panel);
++  read->generation = generation;
++
++  g_data_input_stream_read_line_async (self->ink_stdout,
++                                       G_PRIORITY_DEFAULT,
++                                       self->ink_cancel,
++                                       on_handwriting_read_line,
++                                       read);
++}
++
++
++static void
++on_handwriting_panel_exited (GObject      *source,
++                             GAsyncResult *result,
++                             gpointer      user_data)
++{
++  PosInputSurface *self = user_data;
++  g_autoptr (GError) error = NULL;
++
++  g_subprocess_wait_finish (G_SUBPROCESS (source), result, &error);
++
++  if (self->ink_panel == G_SUBPROCESS (source)) {
++    if (error)
++      g_warning ("Handwriting panel wait failed: %s", error->message);
++    pos_input_surface_stop_handwriting (self);
++    pos_input_surface_handwriting_update_action (
++      self, pos_input_surface_handwriting_allowed (self));
++  }
++
++  g_object_unref (self);
++}
++
++
++static void
++pos_input_surface_start_handwriting (PosInputSurface *self)
++{
++  g_autofree char *height = g_strdup_printf ("%d", gtk_widget_get_allocated_height (GTK_WIDGET (self)));
++  gboolean prose = ink_prose (pos_input_method_get_purpose (self->input_method));
++  const char *argv[] = { "@ink-panel@", "--stevia", "--keyboard-height", height,
++                         prose ? NULL : "--manual-only", NULL };
++  g_autoptr (GError) error = NULL;
++  GSubprocess *panel;
++
++  if (self->ink_panel || !pos_input_surface_handwriting_allowed (self))
++    return;
++
++  self->ink_generation++;
++  self->ink_cancel = g_cancellable_new ();
++
++  panel = g_subprocess_newv (argv,
++                             G_SUBPROCESS_FLAGS_STDIN_PIPE |
++                             G_SUBPROCESS_FLAGS_STDOUT_PIPE,
++                             &error);
++  if (!panel) {
++    g_warning ("Failed to start handwriting panel: %s", error->message);
++    g_clear_object (&self->ink_cancel);
++    return;
++  }
++
++  self->ink_auto_allowed = prose;
++  self->ink_panel = panel;
++  /* Keep stdin open for the lifetime of this input context. */
++  self->ink_stdin = g_object_ref (g_subprocess_get_stdin_pipe (panel));
++  self->ink_stdout = g_data_input_stream_new (g_subprocess_get_stdout_pipe (panel));
++
++  g_subprocess_wait_async (panel, NULL, on_handwriting_panel_exited,
++                           g_object_ref (self));
++  pos_input_surface_read_handwriting (self, panel, self->ink_generation);
++}
++
++
++static void
++handwriting_activated (GSimpleAction *action,
++                       GVariant      *parameter,
++                       gpointer       data)
++{
++  PosInputSurface *self = POS_INPUT_SURFACE (data);
++
++  gtk_widget_hide (GTK_WIDGET (self->menu_popup));
++
++  if (self->ink_panel)
++    pos_input_surface_stop_handwriting (self);
++  else
++    pos_input_surface_start_handwriting (self);
++}
++
++
++static void
++on_im_handwriting_changed (PosInputSurface *self,
++                           GParamSpec      *pspec,
++                           PosInputMethod  *im)
++{
++  gboolean allowed = pos_input_surface_handwriting_allowed (self);
++
++  self->ink_pending_active = pos_input_method_get_active (im);
++  if (!allowed)
++    pos_input_surface_stop_handwriting (self);
++  pos_input_surface_handwriting_update_action (self, allowed);
++}
++
++
++static void
++on_im_handwriting_pending_changed (PosInputSurface *self,
++                                   PosImState      *state,
++                                   PosInputMethod  *im)
++{
++  gboolean allowed =
++    pos_input_surface_handwriting_state_allowed (state->active,
++                                                 state->purpose,
++                                                 state->hint);
++  gboolean activated = state->active && !self->ink_pending_active;
++
++  /* Pending events close focus races, including deactivate/activate in one
++   * done batch, before the corresponding applied properties change. */
++  self->ink_pending_active = state->active;
++  if (!state->active || !allowed || activated ||
++      (self->ink_panel && self->ink_auto_allowed != ink_prose (state->purpose))) {
++    /* Never send an old preedit to a new input context. */
++    g_clear_pointer (&self->ink_draft, g_free);
++    pos_input_surface_stop_handwriting (self);
++  } else if (self->ink_draft) {
++    guint anchor, cursor;
++    const char *around = pos_input_method_get_surrounding_text (im, &anchor, &cursor);
++    if (cursor != state->cursor || anchor != state->anchor ||
++        g_strcmp0 (around, state->surrounding_text) != 0)
++      pos_input_surface_stop_handwriting (self);
++  }
++  pos_input_surface_handwriting_update_action (self, allowed);
++}
++
++
+ static void
+ on_osk_key_down (PosInputSurface *self, const char *symbol, GtkWidget *osk_widget)
+ {
+@@ -1630,8 +2111,17 @@
+                     on_im_text_change_cause_changed, self,
+                     "swapped-object-signal::notify::surrounding-text",
+                     on_im_surrounding_text_changed, self,
++                    "swapped-object-signal::notify::active",
++                    on_im_handwriting_changed, self,
++                    "swapped-object-signal::notify::purpose",
++                    on_im_handwriting_changed, self,
++                    "swapped-object-signal::notify::hint",
++                    on_im_handwriting_changed, self,
++                    "swapped-object-signal::pending-changed",
++                    on_im_handwriting_pending_changed, self,
+                     NULL);
+ 
++  on_im_handwriting_changed (self, NULL, self->input_method);
+   set_keymap (self);
+ 
+   /* Work around https://gitlab.gnome.org/GNOME/gtk/-/merge_requests/5628 by
+@@ -1648,6 +2138,7 @@
+ {
+   PosInputSurface *self = POS_INPUT_SURFACE (widget);
+ 
++  pos_input_surface_stop_handwriting (self);
+   g_clear_object (&self->action_map);
+   /* Clear array early since this also destroys the osks in the deck */
+   g_clear_pointer (&self->osks, g_ptr_array_unref);
+@@ -1661,6 +2152,7 @@
+ {
+   PosInputSurface *self = POS_INPUT_SURFACE (object);
+ 
++  pos_input_surface_stop_handwriting (self);
+   g_signal_remove_emission_hook (g_signal_lookup ("clicked", GTK_TYPE_BUTTON), self->clicked_id);
+   self->clicked_id = 0;
+ 
+@@ -2352,6 +2844,7 @@
+ static GActionEntry entries[] =
+ {
+   { .name = "clipboard-paste", .activate = clipboard_paste_activated },
++  { .name = "handwriting", .activate = handwriting_activated },
+   { .name = "settings", .activate = settings_activated },
+   { .name = "select-layout", .parameter_type = "s", .state = "\"terminal\"",
+     .change_state = select_layout_change_state },
+@@ -2376,6 +2869,8 @@
+                                    entries,
+                                    G_N_ELEMENTS (entries),
+                                    self);
++  action = g_action_map_lookup_action (G_ACTION_MAP (self->action_map), "handwriting");
++  g_simple_action_set_enabled (G_SIMPLE_ACTION (action), FALSE);
+   gtk_widget_insert_action_group (GTK_WIDGET (self),
+                                   "win",
+                                   G_ACTION_GROUP (self->action_map));
+@@ -2501,6 +2996,8 @@
+   if (visible == self->surface_visible)
+     return;
+ 
++  if (!visible)
++    pos_input_surface_stop_handwriting (self);
+   self->surface_visible = visible;
+   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SURFACE_VISIBLE]);
+ 
+diff -ruN a/src/ui/input-surface.ui b/src/ui/input-surface.ui
+--- a/src/ui/input-surface.ui	2027-01-02 11:23:31.905373165 -0300
++++ b/src/ui/input-surface.ui	2027-01-02 11:23:31.908416767 -0300
+@@ -93,6 +93,13 @@
+             <property name="visible">1</property>
+             <property name="orientation">vertical</property>
+             <child>
++              <object class="GtkModelButton" id="handwriting_btn">
++                <property name="visible">1</property>
++                <property name="label" translatable="yes">Handwriting keyboard</property>
++                <property name="action-name">win.handwriting</property>
++              </object>
++            </child>
++            <child>
+               <object class="GtkModelButton" id="word_completion_btn">
+                 <property name="visible">1</property>
+                 <property name="label" translatable="yes">Word completion</property>

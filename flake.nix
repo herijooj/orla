@@ -11,6 +11,15 @@
         inherit (import ./nix/stevia.nix pkgs) stevia;
       }
       // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+        orla-ink = pkgs.callPackage ./nix/orla-ink.nix {
+          writepad = pkgs.callPackage ./nix/writepad.nix {};
+        };
+        orla-ink-panel = pkgs.callPackage ./nix/ink-panel.nix {
+          inherit (packages.${system}) orla-ink;
+        };
+        stevia-ink = import ./nix/stevia-ink.nix {
+          inherit (packages.${system}) stevia orla-ink-panel;
+        };
         orlad = import ./nix/orlad.nix {inherit pkgs;};
         orla-with-orlad = import ./nix/package.nix {
           inherit pkgs;

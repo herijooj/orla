@@ -1,0 +1,63 @@
+--- a/src/pos-enums.h
++++ b/src/pos-enums.h
+@@ -48,2 +48,3 @@
+  * @POS_OSK_KEY_USE_TOGGLE: a key that toggles another layer
++ * @POS_OSK_KEY_USE_HANDWRITING: a key that toggles handwriting
+  * @POS_OSK_KEY_USE_MENU: a key that opens a popup menu
+@@ -56,2 +57,3 @@
+   POS_OSK_KEY_USE_TOGGLE,
++  POS_OSK_KEY_USE_HANDWRITING,
+   POS_OSK_KEY_USE_MENU,
+--- a/src/pos-osk-widget.c
++++ b/src/pos-osk-widget.c
+@@ -492,6 +492,16 @@
+     row->width += pos_osk_key_get_width (key);
+     g_ptr_array_insert (row->keys, 0, key);
+ 
++    key = g_object_new (POS_TYPE_OSK_KEY,
++                        "label", "handwriting",
++                        "icon", "document-edit-symbolic",
++                        "use", POS_OSK_KEY_USE_HANDWRITING,
++                        "width", 1.0,
++                        "style", "sys",
++                        NULL);
++    row->width += pos_osk_key_get_width (key);
++    g_ptr_array_insert (row->keys, 1, key);
++
+     switch (layer) {
+     case POS_OSK_WIDGET_LAYER_SYMBOLS:
+     case POS_OSK_WIDGET_LAYER_SYMBOLS2:
+@@ -1067,6 +1077,22 @@
+ 
+ 
+ static void
++pos_osk_widget_activate_handwriting (PosOskWidget *self, PosOskKey *key)
++{
++  GActionGroup *group = gtk_widget_get_action_group (GTK_WIDGET (self), "win");
++
++  pos_osk_widget_set_key_pressed (self, key, FALSE);
++
++  if (!group ||
++      !g_action_group_has_action (group, "handwriting") ||
++      !g_action_group_get_action_enabled (group, "handwriting"))
++    return;
++
++  g_action_group_activate_action (group, "handwriting", NULL);
++}
++
++
++static void
+ pos_osk_widget_key_release_action (PosOskWidget *self, PosOskKey *key)
+ {
+   switch (pos_osk_key_get_use (key)) {
+@@ -1084,6 +1110,10 @@
+     switch_layer (self, key);
+     break;
+ 
++  case POS_OSK_KEY_USE_HANDWRITING:
++    pos_osk_widget_activate_handwriting (self, key);
++    break;
++
+   case POS_OSK_KEY_USE_MENU:
+     pos_osk_widget_show_menu (self, key);
+     break;
